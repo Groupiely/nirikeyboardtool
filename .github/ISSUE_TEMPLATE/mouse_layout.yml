@@ -1,0 +1,20 @@
+name: Erroneous Mouse Layout
+description: Report a missing or wrong mouse button tier (hardware shape only)
+labels: ["mouse-layout"]
+body:
+  - type: input
+    id: mouse_id
+    attributes:
+      label: Current Mouse Tier & VID:PID
+      placeholder: "5-btn / 3554:f527"
+  - type: input
+    id: model
+    attributes:
+      label: Mouse Brand & Model & Button Count
+      placeholder: "e.g. Pulsar X2 / 5 buttons"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Button / Wheel Details

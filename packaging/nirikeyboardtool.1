@@ -1,0 +1,28 @@
+.TH NIRIKEYBOARDTOOL 1 "2026-12-22" "nirikeyboardtool 0.1.0" "User Commands"
+.SH NAME
+nirikeyboardtool \- rootless, failsafe keybind organizer and editor for Niri
+.SH SYNOPSIS
+.B nirikeyboardtool
+[\fB\-\-organize\-only\fR]
+[\fB\-\-config\-dir\fR \fIDIR\fR]
+.SH DESCRIPTION
+.B nirikeyboardtool
+is a minimal, CSS-themable GTK4/Libadwaita keybind organizer and editor for the Niri Wayland compositor.
+It backs up existing Niri configuration into \fIniri-backup/\fR with byte-for-byte verification, stages edits in \fI/tmp\fR, and validates via \fBniri validate -c\fR before writing \fIWIP-KB.kdl\fR and \fIKEYBIND-GUIDE.md\fR.
+.SH OPTIONS
+.TP
+.B \-\-organize\-only
+Run headless backup, categorization, validation, and output generation without opening the GUI.
+.TP
+.B \-\-config\-dir \fIDIR\fR
+Explicit path to a Niri configuration directory (defaults to \fI$XDG_CONFIG_HOME/niri\fR or \fI~/.config/niri\fR).
+.SH FILES
+.TP
+.I ~/.config/nirikeyboardtool/layouts.json
+Runtime keyboard/mouse layout database override (no rebuild required).
+.TP
+.I ~/.config/nirikeyboardtool/style.css
+User CSS theme override.
+.TP
+.I ~/.config/nirikeyboardtool/locales/<lang>.json
+Optional user translation override.

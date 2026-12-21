@@ -1,0 +1,49 @@
+# External reference docs & design scratch (never pushed)
+NiriDocumentations/
+NiriDocumentation/
+Design/
+design/
+
+# Rust build artifacts
+target/
+**/*.rs.bk
+*.pdb
+
+# Python / uv / ruff caches
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.cache/
+
+# Niri user config & tool runtime outputs (never commit personal keybinds/backups)
+niri-backup/
+tool-backup/
+WIP-KB.kdl
+KEYBIND-GUIDE.md
+COMMENT-RESULT.MD
+niri-copy.kdl
+config.kdl
+prefs.json
+device-cache.json
+
+# Privacy / tinfoil-hat exclusions (secrets, logs, temp, editor/IDE/OS)
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*token*
+*credential*
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

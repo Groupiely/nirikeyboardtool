@@ -1,0 +1,17 @@
+{
+  "unused_actions": "Actions inutilisées",
+  "report": "Signaler",
+  "report_bug": "Signaler un bug",
+  "report_kb": "Signaler un mauvais clavier",
+  "report_mouse": "Signaler une mauvaise souris",
+  "help": "Aide",
+  "backup_validate": "Sauvegarder & Valider",
+  "add_keybind": "+ Ajouter un raccourci",
+  "choose_app": "Choisir une app...",
+  "click_to_bind": "Cliquer pour définir...",
+  "keybind_defined": "Raccourci défini",
+  "redo": "Refaire",
+  "mode_app": "Mode : App / Script",
+  "mode_niri": "Détecté : Action Niri",
+  "window_tip": "Astuce : Mod+Q = maintenir Mod + Q"
+}

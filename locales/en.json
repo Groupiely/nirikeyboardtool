@@ -1,0 +1,17 @@
+{
+  "unused_actions": "Unused Actions",
+  "report": "Report",
+  "report_bug": "Report Bug",
+  "report_kb": "Report Wrong KB Layout",
+  "report_mouse": "Report Wrong Mouse Layout",
+  "help": "Help",
+  "backup_validate": "Backup & Validate",
+  "add_keybind": "+ Add Keybind",
+  "choose_app": "Choose App...",
+  "click_to_bind": "Click to bind...",
+  "keybind_defined": "Keybind defined",
+  "redo": "Redo",
+  "mode_app": "Mode: App / Script",
+  "mode_niri": "Detected: Niri action",
+  "window_tip": "Tip: Mod+Q = hold Mod + press Q"
+}

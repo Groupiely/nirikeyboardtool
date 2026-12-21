@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Niri Keybind Tool
+Comment=Rootless, failsafe keybind organizer and editor for Niri
+Exec=nirikeyboardtool
+Icon=input-keyboard
+Terminal=false
+Type=Application
+Categories=Settings;System;Utility;
+Keywords=niri;keybind;keyboard;wayland;shortcut;

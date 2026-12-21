@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK4 & Libadwaita dev libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Unit & Locale Tests
+        run: cargo test --test core_tests canonical_layouts_json_is_valid i18n_locales_have_all_en_keys
+      - name: Build Release
+        run: cargo build --release

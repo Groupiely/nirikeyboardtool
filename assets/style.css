@@ -1,0 +1,143 @@
+/* nirikeyboardtool layout CSS — classic WM aesthetic.
+ * Colors come from the active ThemePreset (default: Catppuccin Mocha Lavender)
+ * or DE/Matugen GTK4 tokens, and can be overridden in ~/.config/nirikeyboardtool/style.css */
+
+window.nkt-window {
+    background-color: @nkt_bg;
+    color: @nkt_text;
+}
+
+headerbar {
+    background-color: @nkt_surface;
+    border-bottom: 1px solid @nkt_border;
+    min-height: 38px;
+}
+
+.nkt-card {
+    background-color: @nkt_surface;
+    border: 1px solid @nkt_border;
+    border-radius: 4px;
+    padding: 10px 12px;
+}
+
+.nkt-sidebar {
+    background-color: @nkt_surface;
+    border: 1px solid @nkt_border;
+    border-radius: 4px;
+    padding: 8px;
+}
+
+.nkt-category-title {
+    font-weight: 700;
+    font-size: 0.96em;
+    color: @nkt_accent;
+    padding-bottom: 4px;
+    border-bottom: 1px solid @nkt_border;
+}
+
+.nkt-muted {
+    color: @nkt_muted;
+    font-size: 0.85em;
+}
+
+/* Compact Keybind Badge in List */
+.nkt-kbd-badge {
+    background-color: @nkt_surface_elevated;
+    color: @nkt_text;
+    border: 1px solid @nkt_border;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-family: monospace;
+    font-weight: 700;
+    font-size: 0.84em;
+    min-height: 24px;
+}
+
+.nkt-kbd-badge:hover {
+    border-color: @nkt_accent;
+}
+
+/* VIA / QMK / ZMK-inspired Square Rounded Keycaps & Mouse Plate */
+.nkt-device-plate {
+    background-color: @nkt_plate;
+    border: 1px solid @nkt_border;
+    border-radius: 6px;
+    padding: 8px;
+}
+
+.nkt-keycap {
+    background-color: @nkt_surface_elevated;
+    color: @nkt_muted;
+    border: 1px solid @nkt_border;
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    padding: 0px 2px;
+    min-width: 8px;
+    min-height: 36px;
+    font-family: monospace;
+    font-weight: 600;
+    font-size: 0.76em;
+    transition: all 100ms ease;
+}
+
+.nkt-mouse-cap {
+    min-width: 50px;
+    min-height: 34px;
+}
+
+.nkt-keycap-bound {
+    background-color: alpha(@nkt_accent, 0.18);
+    color: @nkt_accent;
+    border-color: @nkt_accent;
+    font-weight: 700;
+}
+
+.nkt-keycap-hover {
+    background-color: alpha(@nkt_warning, 0.30);
+    color: @nkt_text;
+    border-color: @nkt_warning;
+    font-weight: 700;
+}
+
+/* Compact Stylized Timewatch Keybind Capture */
+.nkt-timewatch {
+    background-color: @nkt_surface;
+    border: 1px solid @nkt_border;
+    border-radius: 4px;
+    padding: 2px 6px;
+    min-width: 145px;
+    transition: all 120ms ease;
+}
+
+.nkt-timewatch.capture-active {
+    background-color: alpha(@nkt_capture_red, 0.22);
+    border: 1px solid @nkt_capture_red_glow;
+    color: @nkt_text;
+}
+
+.nkt-timewatch.capture-done {
+    background-color: alpha(@nkt_success, 0.16);
+    border: 1px solid @nkt_success;
+}
+
+.nkt-timewatch-status {
+    font-weight: 600;
+    font-size: 0.8em;
+    color: @nkt_text;
+}
+
+.nkt-priority-red {
+    color: @nkt_capture_red;
+    font-weight: 700;
+}
+
+.nkt-priority-yellow {
+    color: @nkt_warning;
+    font-weight: 600;
+}
+
+.nkt-row-highlight {
+    background-color: alpha(@nkt_accent, 0.16);
+    border-radius: 4px;
+}

@@ -1,0 +1,17 @@
+{
+  "unused_actions": "未使用のアクション",
+  "report": "報告",
+  "report_bug": "バグを報告",
+  "report_kb": "キーボード配列の誤りを報告",
+  "report_mouse": "マウス配列の誤りを報告",
+  "help": "ヘルプ",
+  "backup_validate": "バックアップして検証",
+  "add_keybind": "+ キーバインド追加",
+  "choose_app": "アプリを選択...",
+  "click_to_bind": "クリックして設定...",
+  "keybind_defined": "設定完了",
+  "redo": "やり直す",
+  "mode_app": "モード: アプリ / スクリプト",
+  "mode_niri": "検出: Niri アクション",
+  "window_tip": "ヒント: Mod+Q = Mod を押しながら Q"
+}

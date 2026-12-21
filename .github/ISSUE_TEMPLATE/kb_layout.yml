@@ -1,0 +1,22 @@
+name: Erroneous Keyboard Layout
+description: Report a missing or misaligned keyboard layout (hardware shape only)
+labels: ["kb-layout"]
+body:
+  - type: input
+    id: kb_id
+    attributes:
+      label: Current Layout ID & VID:PID
+      placeholder: "84-key-75pct-ansi / 3554:f527"
+  - type: input
+    id: model
+    attributes:
+      label: Keyboard Brand & Model
+      placeholder: "e.g. AULA F75"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Which keys are missing or misaligned?
+    validations:
+      required: true

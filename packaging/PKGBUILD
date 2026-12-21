@@ -1,0 +1,27 @@
+pkgname=nirikeyboardtool
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lightweight, rootless, failsafe keybind organizer and editor for Niri"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Groupiely/nirikeyboardtool"
+license=('MIT')
+depends=('gtk4' 'libadwaita' 'niri')
+makedepends=('cargo')
+optdepends=(
+    'bat: enhanced config preview in terminal'
+    'fd: fast optional file discovery'
+    'wev: inspect raw XKB key names'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "$pkgname-$pkgver"
+    cargo build --release --locked
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+    install -Dm644 "assets/style.css" "$pkgdir/usr/share/$pkgname/style.css"
+}

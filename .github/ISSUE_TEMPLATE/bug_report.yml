@@ -1,0 +1,16 @@
+name: Bug Report
+description: Report a bug in nirikeyboardtool (no personal config or keybinds attached)
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: nirikeyboardtool & Niri Version
+      placeholder: "0.1.0 / niri 26.04"
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened?
+      description: Please do NOT paste private spawn commands or URLs.
+    validations:
+      required: true
