@@ -32,7 +32,7 @@ build() {
 check() {
     cd "$pkgname-$pkgver"
     export RUSTUP_TOOLCHAIN=stable
-    cargo test --frozen --test core_tests canonical_layouts_json_is_valid i18n_locales_have_all_en_keys
+    cargo test --frozen --test core_tests
 }
 
 package() {
