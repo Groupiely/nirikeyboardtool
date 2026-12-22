@@ -58,4 +58,4 @@
 1. **Before coding**: Read `NiriDocumentations/Configuration:-Key-Bindings.md` and `NiriDocumentations/Configuration:-Include.md` for exact KDL syntax.
 2. **After every module**: Run `cargo test` and `cargo clippy --all-targets -- -D warnings`.
 3. **Config verification**: Test generated KDL against `niri validate -c <temp_path>`.
-4. **Update tracking**: Keep `Work-in-Progress.md` and `CHANGELOG.md` accurate after each milestone.
+4. **Update tracking & PKGBUILD**: Keep `Work-in-Progress.md`, `CHANGELOG.md`, and `packaging/PKGBUILD` (Arch Rust guidelines: no `.install` needed since `pacman` alpm hooks handle `.desktop`/manpages; verify with `makepkg --printsrcinfo`, `updpkgsums`, and `namcap` when building packages) accurate after each milestone.

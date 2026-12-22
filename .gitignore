@@ -9,6 +9,12 @@ target/
 **/*.rs.bk
 *.pdb
 
+# Arch makepkg build artifacts (keep PKGBUILD, .1, .desktop tracked)
+*.pkg.tar.*
+packaging/pkg/
+packaging/src/
+packaging/*.tar.gz
+
 # Python / uv / ruff caches
 .venv/
 __pycache__/
