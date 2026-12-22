@@ -264,14 +264,21 @@ pub fn submit_community_mapping(entry: &DeviceCacheEntry) -> bool {
     let Ok(endpoint) = std::env::var("NKT_COMMUNITY_DB_URL") else {
         return false;
     };
+    if !endpoint.starts_with("https://") {
+        return false;
+    }
     let Ok(payload) = serde_json::to_string(entry) else {
         return false;
     };
     Command::new("curl")
         .args([
             "-fsSL",
+            "--proto",
+            "=https",
             "--max-time",
             "4",
+            "--max-filesize",
+            "65536",
             "-H",
             "Content-Type: application/json",
             "-d",

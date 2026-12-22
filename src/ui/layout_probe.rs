@@ -264,18 +264,41 @@ fn match_known_model(query: &str) -> Option<&'static str> {
     }
 }
 
+fn is_safe_qmk_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && !slug.contains("..")
+        && !slug.starts_with('/')
+        && !slug.ends_with('/')
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'/' | b'_' | b'-'))
+}
+
 fn fetch_qmk_model_layout(query: &str) -> Option<String> {
     let slug = query.trim().to_lowercase().replace(' ', "/");
+    if !is_safe_qmk_slug(&slug) {
+        return None;
+    }
     let url = format!("https://api.qmk.fm/v1/keyboards/{slug}/info.json");
     let out = std::process::Command::new("curl")
-        .args(["-fsSL", "--max-time", "4", &url])
+        .args([
+            "-fsSL",
+            "--proto",
+            "=https",
+            "--max-time",
+            "4",
+            "--max-filesize",
+            "262144",
+            &url,
+        ])
         .output()
         .ok()?;
     if !out.status.success() {
         return None;
     }
     let raw = String::from_utf8(out.stdout).ok()?;
-    let tmp_name = format!("{}.json", slug.replace('/', "_"));
+    let safe_stem = slug.replace('/', "_");
+    let tmp_name = format!("{safe_stem}.json");
     let kb = parse_via_or_qmk_json(std::path::Path::new(&tmp_name), &raw)?;
     if let Some(cfg_dir) = dirs::config_dir() {
         let dir = cfg_dir.join("nirikeyboardtool").join("layouts");

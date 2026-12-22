@@ -26,6 +26,10 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT_DIR" rev-parse --is-inside-wo
         read -r -p "Continue installing anyway? [y/N] " cont
         [[ "${cont,,}" == "y" || "${cont,,}" == "yes" ]] || exit 1
     fi
+    EXACT_TAG="$(git -C "$ROOT_DIR" describe --tags --exact-match HEAD 2>/dev/null || true)"
+    if [[ -n "$EXACT_TAG" ]]; then
+        git -C "$ROOT_DIR" verify-tag "$EXACT_TAG" 2>/dev/null && echo "Verified GPG tag: $EXACT_TAG" || true
+    fi
 fi
 
 COMPILED_SHA256="$(sha256sum "$BIN_SRC" | awk '{print $1}')"

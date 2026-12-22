@@ -1,3 +1,4 @@
+pub mod dialogs;
 pub mod keyboard_view;
 pub mod layout_probe;
 pub mod theme;
