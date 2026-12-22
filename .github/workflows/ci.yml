@@ -12,15 +12,18 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
       - name: Install GTK4 & Libadwaita dev libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
-      - name: Unit & Locale Tests
-        run: cargo test --test core_tests canonical_layouts_json_is_valid && cargo test --test core_tests i18n_locales_have_all_en_keys
+      - name: Unit & Locale Tests (no niri binary required)
+        run: |
+          cargo test --bin nirikeyboardtool -- --skip applies_only_new_binds --skip keeps_per_device_binds
+          cargo test --test core_tests canonical_layouts_json_is_valid
+          cargo test --test core_tests i18n_locales_have_all_en_keys
       - name: Build Release
         run: cargo build --release
       - name: Upload standalone binary artifact
@@ -35,16 +38,16 @@ jobs:
     container:
       image: archlinux:latest
     steps:
-      - uses: actions/checkout@v5
       - name: Install Arch build dependencies
         run: |
           pacman -Syu --noconfirm --needed base-devel git rust gtk4 libadwaita niri
           useradd -m builder
           echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
-      - name: Import maintainer PGP key & build .pkg.tar.zst
+      - uses: actions/checkout@v4
+      - name: Build .pkg.tar.zst
         run: |
-          chown -R builder:builder .
-          su - builder -c "cd $PWD/packaging && makepkg -s --noconfirm --skippgpcheck"
+          chown -R builder:builder "$PWD"
+          su - builder -c "cd '$PWD/packaging' && makepkg -s --noconfirm --skippgpcheck"
       - name: Upload .pkg.tar.zst artifact
         uses: actions/upload-artifact@v4
         with:
