@@ -5,6 +5,16 @@ All notable changes to `nirikeyboardtool` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-22
+
+### Added
+- Rootless `scripts/install.sh` with GitHub `HEAD` + SHA-256 binary fingerprint verification, shell `$PATH` check (`fish`/`bash`/`zsh`/`dash`), and backup reminders (`chezmoi` / `Pika Backup` / `Déjà Dup`).
+- `nirikeyboardtool --uninstall` CLI & `Help -> Uninstall nirikeyboardtool...` GUI flow with optional `niri-backup/` restore.
+- GitHub Actions `arch-package` job (`.pkg.tar.zst`) + standalone binary artifact upload + `packaging/.SRCINFO`.
+- 2026 i18n JSON locale system (`en`, `fr`, `ja`, `ru`) + `TRANSLATING.md`.
+- Canonical Keyboard & Mouse layout system (`assets/layouts.json`, runtime-upgradable without rebuild) + 3-key guided probe + opt-in `VID:PID` cache.
+- RGPD-safe 3-way `Report` menu + `.github/ISSUE_TEMPLATE/*.yml`.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added
