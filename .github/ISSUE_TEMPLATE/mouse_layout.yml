@@ -6,7 +6,7 @@ body:
     id: mouse_id
     attributes:
       label: Current Mouse Tier & VID:PID
-      placeholder: "5-btn / 3554:f527"
+      placeholder: "5-btn / 1234:5678"
   - type: input
     id: model
     attributes:

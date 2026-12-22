@@ -6,7 +6,7 @@ body:
     id: kb_id
     attributes:
       label: Current Layout ID & VID:PID
-      placeholder: "84-key-75pct-ansi / 3554:f527"
+      placeholder: "84-key-75pct-ansi / 1234:5678"
   - type: input
     id: model
     attributes:

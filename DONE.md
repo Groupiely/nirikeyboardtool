@@ -16,7 +16,7 @@
 - `mise` was **not** used. Built with system `cargo`/`rustc`, `gtk4` (`4.24.2`), and `libadwaita-1` (`1.10.0`). No extra runtime is required beyond system `gtk4`, `libadwaita`, and `niri`.
 
 ## Binaries / Scripts in `~/.local/bin/`
-- `~/.local/bin/nirikeyboardtool` -> `/home/groupie/Projets/LLM/nirikeyboardtool/target/release/nirikeyboardtool`
+- `~/.local/bin/nirikeyboardtool` -> `<repo>/target/release/nirikeyboardtool`
 
 ## How to Run, Verify, or Uninstall
 - **Launch GUI:**
