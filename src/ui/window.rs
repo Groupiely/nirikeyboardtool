@@ -169,6 +169,8 @@ pub fn build_ui(app: &Application) {
     detect_layout_btn.add_css_class("flat");
     let add_layout_json_btn = Button::with_label("Add layout.json (VIA/QMK)...");
     add_layout_json_btn.add_css_class("flat");
+    let uninstall_btn = Button::with_label("Uninstall nirikeyboardtool...");
+    uninstall_btn.add_css_class("flat");
     let gh_repo_btn = Button::with_label("GitHub Repository");
     gh_repo_btn.add_css_class("flat");
 
@@ -181,6 +183,7 @@ pub fn build_ui(app: &Application) {
     help_box.append(&first_prompt_btn);
     help_box.append(&detect_layout_btn);
     help_box.append(&add_layout_json_btn);
+    help_box.append(&uninstall_btn);
     help_box.append(&gh_repo_btn);
     help_box.append(&theme_hdr);
 
@@ -845,6 +848,17 @@ pub fn build_ui(app: &Application) {
         }
     });
 
+    // Uninstall nirikeyboardtool from Help menu
+    uninstall_btn.connect_clicked({
+        let win = window.clone();
+        let app_c = app.clone();
+        let pop = help_popover.clone();
+        move |_| {
+            pop.popdown();
+            show_uninstall_dialog(&win, &app_c);
+        }
+    });
+
     // Re-open First-Prompt Info from Help menu
     first_prompt_btn.connect_clicked({
         let win = window.clone();
@@ -1030,4 +1044,41 @@ fn url_encode_simple(s: &str) -> String {
         }
     }
     out
+}
+
+fn show_uninstall_dialog(window: &ApplicationWindow, app: &Application) {
+    let dialog = AlertDialog::builder()
+        .heading("Uninstall nirikeyboardtool")
+        .body(
+            "This removes only files installed by nirikeyboardtool (~/.local/bin/nirikeyboardtool, \
+             .desktop, manpage, and ~/.config/nirikeyboardtool/).\n\
+             Other tools and shared PATH entries are never touched.\n\n\
+             Reminder: Your Niri config lives in ~/.config/niri/ (backups in niri-backup/). \
+             Back them up with chezmoi, Pika Backup, or Déjà Dup.",
+        )
+        .build();
+
+    dialog.add_responses(&[
+        ("cancel", "Cancel"),
+        ("keep", "Uninstall (Keep Current Niri Config)"),
+        ("restore", "Uninstall & Restore Pre-Tool Backup"),
+    ]);
+    dialog.set_response_appearance("restore", ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+
+    let app_ref = app.clone();
+    dialog.choose(window, None::<&gtk4::gio::Cancellable>, move |resp| {
+        match resp.as_str() {
+            "keep" => {
+                crate::uninstall_tool_files(false);
+                app_ref.quit();
+            }
+            "restore" => {
+                crate::uninstall_tool_files(true);
+                app_ref.quit();
+            }
+            _ => {}
+        }
+    });
 }

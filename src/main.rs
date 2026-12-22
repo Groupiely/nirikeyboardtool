@@ -26,10 +26,19 @@ struct Cli {
     /// Optional explicit path to a niri config directory
     #[arg(long)]
     config_dir: Option<PathBuf>,
+
+    /// Uninstall user-local nirikeyboardtool files (never touches other tools)
+    #[arg(long)]
+    uninstall: bool,
 }
 
 fn main() {
     let cli = Cli::parse();
+
+    if cli.uninstall {
+        run_cli_uninstall();
+        return;
+    }
 
     if cli.organize_only {
         if let Err(e) = run_headless(cli.config_dir) {
@@ -78,4 +87,74 @@ fn run_headless(explicit_dir: Option<PathBuf>) -> Result<(), crate::core::CoreEr
         entries.len()
     );
     Ok(())
+}
+
+pub fn uninstall_tool_files(restore_latest_backup: bool) -> Vec<String> {
+    let mut removed = Vec::new();
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+
+    let file_targets = [
+        home.join(".local/bin/nirikeyboardtool"),
+        home.join(".local/share/applications/nirikeyboardtool.desktop"),
+        home.join(".local/share/man/man1/nirikeyboardtool.1"),
+    ];
+    for p in file_targets {
+        if p.exists() && std::fs::remove_file(&p).is_ok() {
+            removed.push(p.display().to_string());
+        }
+    }
+
+    let dir_targets = [
+        home.join(".local/share/nirikeyboardtool"),
+        home.join(".config/nirikeyboardtool"),
+    ];
+    for d in dir_targets {
+        if d.exists() && std::fs::remove_dir_all(&d).is_ok() {
+            removed.push(d.display().to_string());
+        }
+    }
+
+    if restore_latest_backup {
+        if let Ok(paths) = NiriPaths::discover() {
+            let backup_root = paths.config_dir.join("niri-backup");
+            if let Ok(entries) = std::fs::read_dir(&backup_root) {
+                let mut stamps: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect();
+                stamps.sort();
+                if let Some(latest) = stamps.last() {
+                    let _ = crate::core::discovery::copy_dir_skipping_backup(latest, &paths.config_dir);
+                    let _ = std::fs::remove_file(paths.config_dir.join("WIP-KB.kdl"));
+                    let _ = std::fs::remove_file(paths.config_dir.join("KEYBIND-GUIDE.md"));
+                    removed.push(format!("Restored Niri config from {}", latest.display()));
+                }
+            }
+        }
+    }
+
+    removed
+}
+
+fn run_cli_uninstall() {
+    use std::io::{self, Write};
+    print!("Restore your Niri config from the latest niri-backup/ before uninstalling? [y/N] ");
+    let _ = io::stdout().flush();
+    let mut ans = String::new();
+    let _ = io::stdin().read_line(&mut ans);
+    let restore = matches!(ans.trim().to_lowercase().as_str(), "y" | "yes");
+
+    let removed = uninstall_tool_files(restore);
+    if removed.is_empty() {
+        println!("No user-local nirikeyboardtool files found to remove.");
+    } else {
+        for item in removed {
+            println!("Removed/Updated: {item}");
+        }
+    }
+    println!(
+        "\nReminder: Your Niri config lives in ~/.config/niri/ (backups in ~/.config/niri/niri-backup/).\n\
+         Strongly consider backing them up with chezmoi, Pika Backup, or Déjà Dup."
+    );
 }

@@ -30,6 +30,20 @@ A minimal, rootless, failsafe keybind organizer and editor for the [Niri](https:
 ### Dependencies
 - `gtk4`, `libadwaita`, `niri`, `cargo` (optional: `just`, `bat`, `fd`, `wev`)
 
+### Quick Installer (`.sh`)
+> **Note:** `.sh` installer scripts are not a silver bullet — on Arch Linux, prefer [packaging/PKGBUILD](packaging/PKGBUILD) (`makepkg -si`) or `just install` when possible.
+
+```bash
+./scripts/install.sh
+```
+Installs to `~/.local/bin/nirikeyboardtool` + `~/.local/share/applications/nirikeyboardtool.desktop`, checks `$PATH` (bash/zsh/fish/dash), and reminds you to back up `~/.config/niri/` (with **chezmoi**, **Pika Backup**, or **Déjà Dup**).
+
+To uninstall cleanly (with option to restore your pre-tool `niri-backup/`):
+```bash
+nirikeyboardtool --uninstall
+```
+*(Or via **Help → Uninstall nirikeyboardtool...** in the GUI.)*
+
 ### Compile & Install (`/usr/local/bin` + manpage + `.desktop`)
 ```bash
 cargo build --release
