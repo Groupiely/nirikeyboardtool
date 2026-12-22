@@ -1,37 +1,28 @@
 # DONE.md — nirikeyboardtool
 
 ## What Was Accomplished
-- Built **`nirikeyboardtool` v0.1.0** in Rust (`#![forbid(unsafe_code)]`) with GTK4 + Libadwaita + CSS theming (`assets/style.css`, user-overridable via `~/.config/nirikeyboardtool/style.css`).
-- Implemented **rootless, failsafe config engine** (`src/core/`):
-  - `discovery.rs`: Resolves `$XDG_CONFIG_HOME/niri/config.kdl` / `~/.config/niri/config.kdl` and backs up all files into `tool-backup/<timestamp>/` (excluded from KDL discovery).
-  - `include_graph.rs`: Stages `niri-copy.kdl` in `/tmp/nirikeyboardtool-<pid>/`, recursively resolves `include`s, sorts root vs user-created subdirs, and detects device tags (`laptop`, `pc1`, `pc2`, etc.).
-  - `organizer.rs`: Extracts `binds {}`, categorizes into 5 groups (Window, Workspace, Desktop/Monitor, Settings, User Define), enforces `repeat=false` and `allow-inhibiting=false` safety defaults, and emits `WIP-KB.kdl` + `COMMENT-RESULT.MD`.
-  - `validator.rs`: Runs `niri validate -c` before writing to `~/.config/niri/`.
-  - `ext_port.rs`: Exposes `ExternalToolPort` trait for future companion tools.
-- Implemented **Niri & XKB environment probe** (`src/env/probe.rs`) via `niri msg -j` (`keyboard-layouts`, `layers`, `outputs`) with graceful fallback.
-- Implemented **GTK4/Libadwaita GUI** (`src/ui/`) with minimal header (GitHub Repo + Report Bug), in-app `COMMENT-RESULT.MD` viewer, non-intrusive `Quit` toast warning, and the red linear-grid **Timewatch Capture** widget (`"Keybind defined"` + Redo).
-- Added `PLANS.md`, `OBJECTIVES.md`, `CHANGELOG.md`, `Work-in-Progress.md`, `README.md`, and `packaging/PKGBUILD`.
+- Built & security-hardened **`nirikeyboardtool` v0.9.9** in Rust (`#![forbid(unsafe_code)]`) with GTK4 + Libadwaita + 8 CSS themes (`assets/style.css`, user-overridable via `~/.config/nirikeyboardtool/style.css`).
+- **Rootless, failsafe config engine** (`src/core/`):
+  - `mod.rs`: `validate_config` (`niri validate -c`), `parse_kdl_compat` (KDL v2 + v1), `read_regular_capped` (non-symlink + fd check + `Read::take` byte cap), `create_private_run_dir` (`0o700` under `$XDG_RUNTIME_DIR/nirikeyboardtool-run/`), `write_private_file` (`O_CREAT|O_EXCL` `0o600`), and `ToolHook`.
+  - `discovery.rs`: Resolves `$XDG_CONFIG_HOME/niri/config.kdl`, backs up to `niri-backup/<timestamp>/` with byte-for-byte verification, and blocks recursive custom-backup nesting.
+  - `include_graph.rs`: Stages `niri-copy.kdl` in a private `0o700` runtime directory with `Drop` cleanup, resolves recursive `include`s safely, and tags device configs (`laptop`, `desktop`, `pc1`, `pc2`, `workstation`).
+  - `organizer.rs`: Extracts `binds {}`, preserves `allow-when-locked=true`, action properties (`skip-confirmation=true`, etc.), and quoted `spawn` args; enforces `repeat=false` and `allow-inhibiting=false` safety defaults; emits `WIP-KB.kdl` + `KEYBIND-GUIDE.md`.
+  - `layouts.rs`: Runtime-upgradable `assets/layouts.json` (6 canonical keyboards + 5 mouse tiers), XKB legend overlay, and validated VIA/QMK JSON import.
+- **Environment & i18n** (`src/env.rs`, `src/i18n.rs`): `niri msg -j` probe, `.desktop` app picker, opt-in `VID:PID` device cache, and 4-language i18n (`en`, `fr`, `ja`, `ru`) with allowlist-sanitized locale codes.
+- **GTK4/Libadwaita GUI** (`src/ui/`): Cached `LayoutRegistry`, bidirectional keyboard/mouse/list hover, red linear-grid Timewatch capture, 3-key guided layout probe, RGPD-safe 3-way `Report` menu, startup backup wizard, and in-app uninstall.
+- **Packaging & CI**: `packaging/PKGBUILD` (PGP-signed tags), `packaging/.SRCINFO`, `scripts/install.sh` (fail-closed GPG tag + SHA-256 verification), `justfile`, `.github/workflows/ci.yml`, and `scripts/kb_db_audit.py` (100-case torture suite).
 
 ## `mise` & Runtimes
-- `mise` was **not** used. Built with system `cargo`/`rustc`, `gtk4` (`4.24.2`), and `libadwaita-1` (`1.10.0`). No extra runtime is required beyond system `gtk4`, `libadwaita`, and `niri`.
+- `mise` was **not** used. Built with `rustup`/`cargo` (`~/.cargo/bin`), system `gtk4`, `libadwaita-1`, and `niri`. No extra runtime is required.
 
 ## Binaries / Scripts in `~/.local/bin/`
-- `~/.local/bin/nirikeyboardtool` -> `<repo>/target/release/nirikeyboardtool`
+- `~/.local/bin/nirikeyboardtool` -> `/home/groupie/Projets/LLM/nirikeyboardtool/target/release/nirikeyboardtool`
 
 ## How to Run, Verify, or Uninstall
-- **Launch GUI:**
+- **Launch GUI:** `nirikeyboardtool`
+- **Headless organize + validate:** `nirikeyboardtool --organize-only`
+- **Verify lint, tests & 100-case torture suite:**
   ```bash
-  nirikeyboardtool
+  cargo clippy --offline --all-targets -- -D warnings && cargo test --offline && cargo build --offline --release && uv run scripts/kb_db_audit.py
   ```
-- **Headless organize + validate:**
-  ```bash
-  nirikeyboardtool --organize-only
-  ```
-- **Verify tests, lint & 100-case torture suite:**
-  ```bash
-  cargo clippy --offline --all-targets -- -D warnings && cargo test --offline && uv run scripts/kb_db_audit.py
-  ```
-- **Uninstall:**
-  ```bash
-  rm -f ~/.local/bin/nirikeyboardtool
-  ```
+- **Uninstall:** `nirikeyboardtool --uninstall` (or `Help -> Uninstall nirikeyboardtool...` in the GUI)

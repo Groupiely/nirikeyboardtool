@@ -70,9 +70,18 @@ def snapshot_tree(root: Path) -> dict[str, bytes]:
     return snap
 
 
+def runtime_run_dir() -> Path:
+    xdg = os.environ.get("XDG_RUNTIME_DIR")
+    if xdg:
+        return Path(xdg) / "nirikeyboardtool-run"
+    return Path.home() / ".cache" / "nirikeyboardtool" / "nirikeyboardtool-run"
+
+
 def run_100_torture_cases() -> None:
     assert BIN.exists(), f"Missing release binary at {BIN}"
+    run_dir = runtime_run_dir()
     before_tmp = set(Path(tempfile.gettempdir()).glob("nirikeyboardtool-*"))
+    before_run = set(run_dir.glob("stage-*")) if run_dir.exists() else set()
 
     passed = 0
     for i in range(100):
@@ -150,17 +159,27 @@ def run_100_torture_cases() -> None:
                 assert res.returncode == 0, res.stderr
                 assert (cfg / "KEYBIND-GUIDE.md").exists()
             elif case == 9:
-                # Subdir custom include + safety flags + valid WIP-KB.kdl
+                # Subdir custom include + safety flags + action props + numeric spawn arg + valid WIP-KB.kdl
                 sub = cfg / "custom"
                 sub.mkdir()
                 (sub / "laptop.kdl").write_text('binds {\n    Mod+Escape { toggle-keyboard-shortcuts-inhibit; }\n}\n')
-                (cfg / "config.kdl").write_text('include "custom/laptop.kdl"\nbinds {\n    Mod+Return { spawn "alacritty"; }\n}\n')
+                (cfg / "config.kdl").write_text(
+                    'include "custom/laptop.kdl"\n'
+                    'binds {\n'
+                    '    Mod+Return { spawn "notify-send" "123"; }\n'
+                    '    Mod+L allow-when-locked=true { spawn "swaylock"; }\n'
+                    '    Mod+Shift+E { quit skip-confirmation=true; }\n'
+                    '}\n'
+                )
                 before = snapshot_tree(cfg)
                 res = run_cli(cfg)
                 assert res.returncode == 0, res.stderr
                 wip = (cfg / "WIP-KB.kdl").read_text()
                 assert "allow-inhibiting=false" in wip
                 assert "repeat=false" in wip
+                assert 'spawn "notify-send" "123"' in wip
+                assert "allow-when-locked=true" in wip
+                assert "quit skip-confirmation=true" in wip
                 # Original files in snapshot must remain identical
                 for k, v in before.items():
                     assert (cfg / k).read_bytes() == v
@@ -168,9 +187,10 @@ def run_100_torture_cases() -> None:
             passed += 1
 
     after_tmp = set(Path(tempfile.gettempdir()).glob("nirikeyboardtool-*"))
-    leaked = after_tmp - before_tmp
-    assert not leaked, f"Leaked /tmp staging dirs: {leaked}"
-    print("[PASS] 100/100 torture-test simulations passed with 0 /tmp leaks!")
+    after_run = set(run_dir.glob("stage-*")) if run_dir.exists() else set()
+    leaked = (after_tmp - before_tmp) | (after_run - before_run)
+    assert not leaked, f"Leaked staging dirs: {leaked}"
+    print("[PASS] 100/100 torture-test simulations passed with 0 staging/tmp leaks!")
 
 
 def main() -> int:

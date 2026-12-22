@@ -4,17 +4,15 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::{ApplicationWindow, HeaderBar, Window as AdwWindow};
 use gtk4::gdk::Key;
-use gtk4::{
-    glib, Align, Box as GtkBox, Button, CheckButton, Entry, EventControllerKey, Label, Orientation,
-};
+use gtk4::{glib, Button, CheckButton, Entry, EventControllerKey};
 
 use crate::core::layouts::parse_via_or_qmk_json;
-use crate::env::probe::{
+use crate::env::{
     detect_hardware_keyboard, save_device_cache_entry, submit_community_mapping, DeviceCacheEntry,
 };
 use crate::ui::theme::{save_prefs, UserPrefs};
+use crate::ui::{append_all, hbox, left_lbl, muted_lbl, vbox};
 
-/// BrakeTools-inspired 3-step guided probe + opt-in model lookup.
 pub fn show_layout_probe_dialog(
     parent: &ApplicationWindow,
     prefs: &Rc<RefCell<UserPrefs>>,
@@ -29,30 +27,28 @@ pub fn show_layout_probe_dialog(
         .build();
     win.add_css_class("nkt-window");
 
-    let vbox = GtkBox::new(Orientation::Vertical, 12);
-    vbox.append(&HeaderBar::new());
-    let body = GtkBox::new(Orientation::Vertical, 10);
+    let root = vbox(12);
+    root.append(&HeaderBar::new());
+    let body = vbox(10);
     body.set_margin_start(16);
     body.set_margin_end(16);
     body.set_margin_bottom(16);
 
     let hw_info = detect_hardware_keyboard();
     let hw_vid_pid = hw_info.as_ref().and_then(|(_, vp, _)| vp.clone());
-    let hw_summary = match &hw_info {
+    let hw_lbl = muted_lbl(&match &hw_info {
         Some((name, Some(vp), _)) => format!("Detected hardware: {name} ({vp})"),
         Some((name, None, _)) => format!("Detected hardware: {name}"),
         None => "Detected hardware: Generic Keyboard".into(),
-    };
-    let hw_lbl = muted_lbl(&hw_summary);
+    });
 
     let model_lbl = left_lbl("Optional: Enter keyboard model (e.g. AULA F75, Keychron K2):");
-    let model_row = GtkBox::new(Orientation::Horizontal, 6);
+    let model_row = hbox(6);
     let model_entry = Entry::new();
     model_entry.set_placeholder_text(Some("e.g. aula f75, keychron/k2, wooting 60he"));
     model_entry.set_hexpand(true);
     let lookup_btn = Button::with_label("Lookup & Cache");
-    model_row.append(&model_entry);
-    model_row.append(&lookup_btn);
+    append_all(&model_row, &[model_entry.upcast_ref(), lookup_btn.upcast_ref()]);
 
     let allow_online = CheckButton::with_label("Allow 1-time online lookup (QMK DB) if not matched locally");
     let allow_share = CheckButton::with_label("Share anonymized VID:PID -> layout mapping with community DB (opt-in)");
@@ -66,10 +62,10 @@ pub fn show_layout_probe_dialog(
     key_ctrl.connect_key_pressed({
         let (iso, st, pb) = (Rc::clone(&is_iso), iso_status.clone(), probe_btn.clone());
         move |_, key, _, _| {
-            let detected_iso = matches!(key, Key::less | Key::greater | Key::bar | Key::backslash);
-            iso.set(detected_iso);
-            st.set_text(if detected_iso { "Detected standard: ISO (tall Enter + 102nd key)" } else { "Detected standard: ANSI (wide Enter)" });
-            pb.set_label(if detected_iso { "Captured: ISO 102nd key" } else { "Captured: ANSI Z/key" });
+            let detected = matches!(key, Key::less | Key::greater | Key::bar | Key::backslash);
+            iso.set(detected);
+            st.set_text(if detected { "Detected standard: ISO (tall Enter + 102nd key)" } else { "Detected standard: ANSI (wide Enter)" });
+            pb.set_label(if detected { "Captured: ISO 102nd key" } else { "Captured: ANSI Z/key" });
             glib::Propagation::Stop
         }
     });
@@ -83,7 +79,7 @@ pub fn show_layout_probe_dialog(
     let has_numpad = CheckButton::with_label("Dedicated Numpad (100% Full)");
 
     let step3_lbl = left_lbl("3. Mouse button layout:");
-    let mouse_row = GtkBox::new(Orientation::Horizontal, 6);
+    let mouse_row = hbox(6);
     let sel_mouse = Rc::new(RefCell::new(prefs.borrow().mouse_layout_id.clone()));
     for (id, lbl) in [("3-btn", "3-btn"), ("5-btn", "5-btn"), ("6-btn", "6-btn"), ("8-btn", "8-btn"), ("9plus-btn", "9+ btn")] {
         let b = Button::with_label(lbl);
@@ -132,41 +128,26 @@ pub fn show_layout_probe_dialog(
                 else if fr.is_active() { "84-key-75pct-ansi" }
                 else if nav.is_active() { if iso.get() { "69-key-65pct-iso" } else { "68-key-65pct-ansi" } }
                 else { "61-key-60pct-ansi" };
-            {
-                let mut p = pr.borrow_mut();
-                p.kb_layout_id = kb_id.into();
-                p.mouse_layout_id = sm.borrow().clone();
-                save_prefs(&p);
-            }
+            let mut p = pr.borrow_mut();
+            p.kb_layout_id = kb_id.into();
+            p.mouse_layout_id = sm.borrow().clone();
+            save_prefs(&p);
+            drop(p);
             oa();
             wc.close();
         }
     });
 
-    for w in [
-        hw_lbl.upcast_ref::<gtk4::Widget>(), model_lbl.upcast_ref(), model_row.upcast_ref(),
-        allow_online.upcast_ref(), allow_share.upcast_ref(), lookup_status.upcast_ref(),
-        step1_lbl.upcast_ref(), probe_btn.upcast_ref(), iso_status.upcast_ref(),
-        step2_lbl.upcast_ref(), has_frow.upcast_ref(), has_nav.upcast_ref(), has_tkl.upcast_ref(),
-        has_numpad.upcast_ref(), step3_lbl.upcast_ref(), mouse_row.upcast_ref(), apply_btn.upcast_ref(),
-    ] {
-        body.append(w);
-    }
-    vbox.append(&body);
-    win.set_content(Some(&vbox));
+    append_all(&body, &[
+        hw_lbl.upcast_ref(), model_lbl.upcast_ref(), model_row.upcast_ref(), allow_online.upcast_ref(),
+        allow_share.upcast_ref(), lookup_status.upcast_ref(), step1_lbl.upcast_ref(), probe_btn.upcast_ref(),
+        iso_status.upcast_ref(), step2_lbl.upcast_ref(), has_frow.upcast_ref(), has_nav.upcast_ref(),
+        has_tkl.upcast_ref(), has_numpad.upcast_ref(), step3_lbl.upcast_ref(), mouse_row.upcast_ref(),
+        apply_btn.upcast_ref(),
+    ]);
+    root.append(&body);
+    win.set_content(Some(&root));
     win.present();
-}
-
-fn left_lbl(t: &str) -> Label {
-    let l = Label::new(Some(t));
-    l.set_halign(Align::Start);
-    l
-}
-
-fn muted_lbl(t: &str) -> Label {
-    let l = left_lbl(t);
-    l.add_css_class("nkt-muted");
-    l
 }
 
 fn match_known_model(query: &str) -> Option<&'static str> {
@@ -180,10 +161,7 @@ fn match_known_model(query: &str) -> Option<&'static str> {
 }
 
 fn is_safe_qmk_slug(slug: &str) -> bool {
-    !slug.is_empty()
-        && !slug.contains("..")
-        && !slug.starts_with('/')
-        && !slug.ends_with('/')
+    !slug.is_empty() && !slug.contains("..") && !slug.starts_with('/') && !slug.ends_with('/')
         && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'/' | b'_' | b'-'))
 }
 
@@ -193,8 +171,7 @@ fn fetch_qmk_model_layout(query: &str) -> Option<String> {
     let url = format!("https://api.qmk.fm/v1/keyboards/{slug}/info.json");
     let out = std::process::Command::new("curl")
         .args(["-fsSL", "--proto", "=https", "--max-time", "4", "--max-filesize", "262144", &url])
-        .output()
-        .ok()?;
+        .output().ok()?;
     if !out.status.success() { return None; }
     let raw = String::from_utf8(out.stdout).ok()?;
     let tmp_name = format!("{}.json", slug.replace('/', "_"));

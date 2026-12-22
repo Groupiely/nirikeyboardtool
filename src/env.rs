@@ -4,37 +4,38 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::read_regular_capped;
+
+const MAX_DESKTOP_BYTES: u64 = 131_072;
+const MAX_CACHE_BYTES: u64 = 524_288;
+
 #[derive(Debug, Clone, Deserialize, Default)]
-pub struct KeyboardLayoutsInfo {
+struct KeyboardLayoutsInfo {
     #[serde(default)]
-    pub names: Vec<String>,
+    names: Vec<String>,
     #[serde(default)]
-    pub current_idx: usize,
+    current_idx: usize,
 }
 
 #[derive(Debug, Clone)]
 pub struct EnvironmentSnapshot {
     pub active_layout: String,
-    pub layout_count: usize,
     pub layer_count: usize,
     pub output_count: usize,
     pub hardware_name: Option<String>,
     pub hardware_vid_pid: Option<String>,
     pub estimated_form_factor: &'static str,
-    pub niri_running: bool,
 }
 
 impl Default for EnvironmentSnapshot {
     fn default() -> Self {
         Self {
             active_layout: "Unknown (XKB default)".into(),
-            layout_count: 1,
             layer_count: 0,
             output_count: 1,
             hardware_name: None,
             hardware_vid_pid: None,
             estimated_form_factor: "65% / 68% or 75% (HID generic)",
-            niri_running: false,
         }
     }
 }
@@ -47,20 +48,16 @@ pub fn probe_environment() -> EnvironmentSnapshot {
         snap.estimated_form_factor = hw_form;
     }
     if let Some(kb) = run_niri_json::<KeyboardLayoutsInfo>("keyboard-layouts") {
-        snap.niri_running = true;
-        snap.layout_count = kb.names.len().max(1);
         if let Some(name) = kb.names.get(kb.current_idx) {
             snap.active_layout = name.clone();
         }
-    } else if let Some(lang) = std::env::var("LANG").ok().filter(|s| !s.is_empty()).map(|s| format!("System locale: {s}")) {
-        snap.active_layout = lang;
+    } else if let Some(lang) = std::env::var("LANG").ok().filter(|s| !s.is_empty()) {
+        snap.active_layout = format!("System locale: {lang}");
     }
     if let Some(layers) = run_niri_json::<Vec<serde_json::Value>>("layers") {
-        snap.niri_running = true;
         snap.layer_count = layers.len();
     }
     if let Some(outputs) = run_niri_json::<serde_json::Map<String, serde_json::Value>>("outputs") {
-        snap.niri_running = true;
         snap.output_count = outputs.len().max(1);
     }
     snap
@@ -71,12 +68,10 @@ fn run_niri_json<T: for<'de> Deserialize<'de>>(subcmd: &str) -> Option<T> {
     out.status.success().then(|| serde_json::from_slice(&out.stdout).ok()).flatten()
 }
 
-/// Queries `niri msg action` for built-in Niri actions (excluding `spawn`, `spawn-sh`, `help`).
 pub fn list_niri_actions() -> Vec<(String, String)> {
     let Ok(out) = Command::new("niri").args(["msg", "action"]).output() else { return Vec::new(); };
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let mut actions = Vec::new();
-    let (mut in_actions, mut cur) = (false, None::<String>);
+    let (mut actions, mut in_actions, mut cur) = (Vec::new(), false, None::<String>);
 
     for line in text.lines() {
         if line.trim() == "Actions:" { in_actions = true; continue; }
@@ -87,9 +82,8 @@ pub fn list_niri_actions() -> Vec<(String, String)> {
                     actions.push((name, desc.trim().into()));
                 }
             }
-        } else if let Some(rest) = line.strip_prefix("  ") {
-            let t = rest.trim();
-            if !t.is_empty() && !t.starts_with('-') { cur = Some(t.into()); }
+        } else if let Some(t) = line.strip_prefix("  ").map(str::trim).filter(|t| !t.is_empty() && !t.starts_with('-')) {
+            cur = Some(t.into());
         }
     }
     actions
@@ -109,7 +103,7 @@ pub fn discover_desktop_apps() -> Vec<DesktopApp> {
     for dir in dirs_to_scan {
         let Ok(entries) = std::fs::read_dir(dir) else { continue; };
         for path in entries.flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|e| e.to_str()) == Some("desktop")) {
-            if let Some(app) = std::fs::read_to_string(path).ok().and_then(|c| parse_desktop_entry(&c)) {
+            if let Some(app) = read_regular_capped(&path, MAX_DESKTOP_BYTES).ok().and_then(|c| parse_desktop_entry(&c)) {
                 if seen.insert(app.name.clone()) { apps.push(app); }
             }
         }
@@ -123,13 +117,11 @@ fn parse_desktop_entry(content: &str) -> Option<DesktopApp> {
     for line in content.lines().map(str::trim) {
         if line.starts_with('[') { in_main = line == "[Desktop Entry]"; continue; }
         if !in_main { continue; }
-        if line.eq_ignore_ascii_case("NoDisplay=true") || line.eq_ignore_ascii_case("Hidden=true") {
-            return None;
-        }
+        if line.eq_ignore_ascii_case("NoDisplay=true") || line.eq_ignore_ascii_case("Hidden=true") { return None; }
         if name.is_none() { name = line.strip_prefix("Name=").map(|v| v.trim().into()); }
         if exec.is_none() {
             if let Some(val) = line.strip_prefix("Exec=") {
-                let cleaned: String = val.split_whitespace().filter(|t| !t.starts_with('%')).collect::<Vec<_>>().join(" ");
+                let cleaned = val.split_whitespace().filter(|t| !t.starts_with('%')).collect::<Vec<_>>().join(" ");
                 if !cleaned.is_empty() { exec = Some(cleaned); }
             }
         }
@@ -182,14 +174,17 @@ fn device_cache_path() -> Option<PathBuf> {
 }
 
 pub fn lookup_cached_device(vid_pid: &str) -> Option<DeviceCacheEntry> {
-    let raw = std::fs::read_to_string(device_cache_path()?).ok()?;
+    let raw = read_regular_capped(&device_cache_path()?, MAX_CACHE_BYTES).ok()?;
     serde_json::from_str::<Vec<DeviceCacheEntry>>(&raw).ok()?.into_iter().find(|e| e.vid_pid == vid_pid)
 }
 
 pub fn save_device_cache_entry(entry: DeviceCacheEntry) {
     let Some(path) = device_cache_path() else { return };
     if let Some(p) = path.parent() { let _ = std::fs::create_dir_all(p); }
-    let mut list: Vec<DeviceCacheEntry> = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let mut list: Vec<DeviceCacheEntry> = read_regular_capped(&path, MAX_CACHE_BYTES)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     list.retain(|e| e.vid_pid != entry.vid_pid);
     list.push(entry);
     if let Ok(json) = serde_json::to_string_pretty(&list) { let _ = std::fs::write(path, json); }

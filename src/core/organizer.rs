@@ -3,7 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::core::include_graph::DiscoveredFile;
-use crate::core::{parse_kdl_compat, CoreError};
+use crate::core::{parse_kdl_compat, read_regular_capped, CoreError};
+
+const MAX_KDL_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BindCategory {
@@ -43,9 +45,11 @@ pub struct KeybindEntry {
     pub hotkey: String,
     pub action: String,
     pub args: Vec<String>,
+    pub action_props: Vec<(String, String)>,
     pub category: BindCategory,
     pub repeat_false: bool,
     pub allow_inhibiting_false: bool,
+    pub allow_when_locked: bool,
     pub cooldown_ms: Option<i128>,
     pub hotkey_overlay_title: Option<String>,
     pub source_file: PathBuf,
@@ -77,7 +81,7 @@ pub fn categorize_action(action: &str) -> BindCategory {
 
 pub fn should_default_repeat_false(hotkey: &str, action: &str) -> bool {
     let hk = hotkey.to_lowercase();
-    hk.contains("wheelscroll") || hk.contains("touchpadscroll") || hk.contains("alt+tab") || hk.contains("alt+shift+tab")
+    ["wheelscroll", "touchpadscroll", "alt+tab", "alt+shift+tab"].iter().any(|k| hk.contains(k))
         || matches!(action, "quit" | "spawn" | "spawn-sh" | "toggle-overview" | "toggle-keyboard-shortcuts-inhibit"
             | "toggle-touchpad" | "toggle-window-floating" | "switch-focus-between-floating-and-tiling"
             | "screenshot" | "screenshot-screen" | "screenshot-window")
@@ -108,32 +112,40 @@ pub fn should_default_allow_inhibiting_false(action: &str, args: &[String]) -> b
 pub fn extract_keybinds(files: &[DiscoveredFile]) -> Result<Vec<KeybindEntry>, CoreError> {
     let mut entries = Vec::new();
     for file in files.iter().filter(|f| f.has_binds) {
-        let doc = parse_kdl_compat(&file.path, &fs::read_to_string(&file.path)?)?;
+        let doc = parse_kdl_compat(&file.path, &read_regular_capped(&file.path, MAX_KDL_BYTES)?)?;
         for node in doc.nodes().iter().filter(|n| n.name().value() == "binds") {
             let Some(children) = node.children() else { continue };
             for bind_node in children.nodes() {
-                let hotkey = bind_node.name().value().to_string();
-                let (mut repeat_false, mut allow_inhibiting_false, mut cooldown_ms, mut hotkey_overlay_title) = (false, false, None, None);
+                let hotkey = sanitize_ident(bind_node.name().value());
+                if hotkey.is_empty() { continue; }
+                let (mut repeat_false, mut allow_inhibiting_false, mut allow_when_locked, mut cooldown_ms, mut title) = (false, false, false, None, None);
                 for prop in bind_node.entries() {
                     match prop.name().map(|n| n.value()) {
                         Some("repeat") if prop.value().as_bool() == Some(false) => repeat_false = true,
                         Some("allow-inhibiting") if prop.value().as_bool() == Some(false) => allow_inhibiting_false = true,
+                        Some("allow-when-locked") if prop.value().as_bool() == Some(true) => allow_when_locked = true,
                         Some("cooldown-ms") => cooldown_ms = prop.value().as_integer(),
-                        Some("hotkey-overlay-title") => hotkey_overlay_title = prop.value().as_string().map(ToString::to_string),
+                        Some("hotkey-overlay-title") => title = prop.value().as_string().map(ToString::to_string),
                         _ => {}
                     }
                 }
                 let Some(action_node) = bind_node.children().and_then(|c| c.nodes().first()) else { continue };
-                let action = action_node.name().value().to_string();
+                let action = sanitize_ident(action_node.name().value());
+                if action.is_empty() { continue; }
                 let args: Vec<String> = action_node.entries().iter().filter(|e| e.name().is_none())
                     .filter_map(|e| e.value().as_string().map(ToString::to_string).or_else(|| e.value().as_integer().map(|i| i.to_string())))
                     .collect();
+                let action_props: Vec<(String, String)> = action_node.entries().iter().filter_map(|e| {
+                    let k = sanitize_ident(e.name()?.value());
+                    let v = format_kdl_val(e.value())?;
+                    (!k.is_empty()).then_some((k, v))
+                }).collect();
                 repeat_false |= should_default_repeat_false(&hotkey, &action);
                 allow_inhibiting_false |= should_default_allow_inhibiting_false(&action, &args);
                 entries.push(KeybindEntry {
-                    hotkey, category: categorize_action(&action), action, args, repeat_false,
-                    allow_inhibiting_false, cooldown_ms, hotkey_overlay_title,
-                    source_file: file.path.clone(), device_tag: file.device_tag.clone(),
+                    hotkey, category: categorize_action(&action), action, args, action_props,
+                    repeat_false, allow_inhibiting_false, allow_when_locked, cooldown_ms,
+                    hotkey_overlay_title: title, source_file: file.path.clone(), device_tag: file.device_tag.clone(),
                 });
             }
         }
@@ -151,13 +163,20 @@ pub fn render_keybinds_kdl(entries: &[KeybindEntry]) -> String {
             let mut props = Vec::new();
             if item.repeat_false { props.push("repeat=false".into()); }
             if item.allow_inhibiting_false { props.push("allow-inhibiting=false".into()); }
+            if item.allow_when_locked { props.push("allow-when-locked=true".into()); }
             if let Some(cd) = item.cooldown_ms { props.push(format!("cooldown-ms={cd}")); }
             if let Some(ref t) = item.hotkey_overlay_title { props.push(format!("hotkey-overlay-title=\"{}\"", escape_kdl(t))); }
             let prop_str = if props.is_empty() { String::new() } else { format!(" {}", props.join(" ")) };
-            let args_str = if item.args.is_empty() { String::new() } else {
-                format!(" {}", item.args.iter().map(|a| if a.parse::<i64>().is_ok() { a.clone() } else { format!("\"{}\"", escape_kdl(a)) }).collect::<Vec<_>>().join(" "))
-            };
-            let _ = writeln!(out, "    {}{} {{ {}{}; }}", item.hotkey, prop_str, item.action, args_str);
+
+            let force_quote = matches!(item.action.as_str(), "spawn" | "spawn-sh");
+            let mut action_parts: Vec<String> = item.args.iter().map(|a| {
+                if !force_quote && a.parse::<i64>().is_ok() { a.clone() } else { format!("\"{}\"", escape_kdl(a)) }
+            }).collect();
+            for (k, v) in &item.action_props {
+                action_parts.push(format!("{k}={v}"));
+            }
+            let args_str = if action_parts.is_empty() { String::new() } else { format!(" {}", action_parts.join(" ")) };
+            let _ = writeln!(out, "    {}{} {{ {}{}; }}", sanitize_ident(&item.hotkey), prop_str, sanitize_ident(&item.action), args_str);
         }
         out.push('\n');
     }
@@ -189,6 +208,44 @@ pub fn write_wip_outputs(target_dir: &Path, entries: &[KeybindEntry]) -> Result<
     Ok(())
 }
 
+fn format_kdl_val(v: &kdl::KdlValue) -> Option<String> {
+    if let Some(b) = v.as_bool() { Some(b.to_string()) }
+    else if let Some(i) = v.as_integer() { Some(i.to_string()) }
+    else { v.as_string().map(|s| format!("\"{}\"", escape_kdl(s))) }
+}
+
+fn sanitize_ident(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '_' | '.'))
+        .collect()
+}
+
 fn escape_kdl(s: &str) -> String {
     s.replace('\0', "").replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "\\r")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::create_private_run_dir;
+
+    #[test]
+    fn preserves_props_quotes_spawn_numbers_and_sanitizes_idents() {
+        let dir = create_private_run_dir("org-test").unwrap();
+        let kdl = dir.join("config.kdl");
+        fs::write(
+            &kdl,
+            "binds {\n  Mod+Return { spawn \"notify-send\" \"123\"; }\n  Mod+1 { focus-workspace 1; }\n  Mod+L allow-when-locked=true { spawn \"swaylock\"; }\n  Mod+Q { quit skip-confirmation=true; }\n}\n",
+        )
+        .unwrap();
+        let files = vec![DiscoveredFile { path: kdl, is_custom_subdir: false, has_binds: true, device_tag: None }];
+        let entries = extract_keybinds(&files).unwrap();
+        let rendered = render_keybinds_kdl(&entries);
+        assert!(rendered.contains("spawn \"notify-send\" \"123\""));
+        assert!(rendered.contains("focus-workspace 1;"));
+        assert!(rendered.contains("allow-when-locked=true"));
+        assert!(rendered.contains("quit skip-confirmation=true;"));
+        assert_eq!(sanitize_ident("Mod+Q { evil; }"), "Mod+Qevil");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

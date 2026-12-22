@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.9.9] - 2026-12-22
 
+### Security
+- Replaced world-writable `/tmp` staging & preview files with private `0o700`/`0o600` directories under `$XDG_RUNTIME_DIR/nirikeyboardtool-run/` (`O_CREAT|O_EXCL` + guaranteed `Drop` cleanup).
+- Added strict allowlist sanitization for `LANG`/`LC_ALL` (`sanitize_lang_code`) closing locale path traversal.
+- Added bounded non-symlink file reads (`read_regular_capped` with fd check + `Read::take`) across KDL, JSON, CSS, locale, and `.desktop` loaders.
+- Blocked recursive custom-backup nesting inside `~/.config/niri` (`create_backup_to`).
+- Validated VIA/QMK/native JSON layouts before copying and sanitized imported filenames (`import_layout_json`).
+- Hardened `--uninstall` to fail cleanly if `$HOME` is unset and made `scripts/install.sh` GPG tag verification fail-closed by default.
+
+### Fixed
+- Preserved `allow-when-locked=true`, action properties (e.g. `quit skip-confirmation=true`), and quoted numeric `spawn` arguments (e.g. `spawn "notify-send" "123"`) during KDL round-trip.
+- Prevented `device-cache.json` from overwriting manual layout selections on relaunch, and cached `LayoutRegistry` in memory.
+
 ### Changed
-- Reduced codebase surface by deduplicating directory traversal (`discovery.rs`), theme palettes (`theme.rs`), and UI helpers (`window.rs`) with 1:1 feature parity.
+- Structurally slimmed `src/` to 2,575 production lines (+96 lines of embedded security unit tests) by merging single-function modules and extracting shared GTK4 helpers with 1:1 feature parity.
 
 ## [0.9.0] - 2026-12-22
 

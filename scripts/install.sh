@@ -28,7 +28,14 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT_DIR" rev-parse --is-inside-wo
     fi
     EXACT_TAG="$(git -C "$ROOT_DIR" describe --tags --exact-match HEAD 2>/dev/null || true)"
     if [[ -n "$EXACT_TAG" ]]; then
-        git -C "$ROOT_DIR" verify-tag "$EXACT_TAG" 2>/dev/null && echo "Verified GPG tag: $EXACT_TAG" || true
+        if git -C "$ROOT_DIR" verify-tag "$EXACT_TAG" >/dev/null 2>&1; then
+            echo "Verified GPG tag: $EXACT_TAG"
+        else
+            echo "ERROR: GPG verification failed for tag '$EXACT_TAG'." >&2
+            echo "       Import release signing key 1513A3E3C26F6F3E55F14A4AE39121B5BD276318 and retry," >&2
+            echo "       or set ALLOW_UNVERIFIED_TAG=1 if you audited this checkout yourself." >&2
+            [[ "${ALLOW_UNVERIFIED_TAG:-0}" == "1" ]] || exit 1
+        fi
     fi
 fi
 

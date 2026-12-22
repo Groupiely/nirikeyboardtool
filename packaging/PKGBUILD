@@ -33,7 +33,7 @@ build() {
 check() {
     cd "$pkgname"
     export RUSTUP_TOOLCHAIN=stable
-    cargo test --frozen --test core_tests
+    cargo test --frozen
 }
 
 package() {
