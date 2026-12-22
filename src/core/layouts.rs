@@ -114,6 +114,13 @@ impl LayoutRegistry {
 /// Copies a user-selected `layout.json` (native, QMK `info.json`, or VIA JSON) into
 /// `~/.config/nirikeyboardtool/layouts/` and returns the parsed keyboard layout ID if valid.
 pub fn import_layout_json(src: &Path) -> Result<Option<String>, std::io::Error> {
+    let meta = fs::symlink_metadata(src)?;
+    if meta.file_type().is_symlink() || meta.len() > 1_048_576 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "layout file must be a regular file <= 1 MiB",
+        ));
+    }
     let raw = fs::read_to_string(src)?;
     let mut probe = LayoutRegistry {
         keyboards: Vec::new(),

@@ -401,5 +401,9 @@ pub fn write_wip_outputs(target_dir: &Path, entries: &[KeybindEntry]) -> Result<
 }
 
 fn escape_kdl(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
+    s.replace('\0', "")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
 }
