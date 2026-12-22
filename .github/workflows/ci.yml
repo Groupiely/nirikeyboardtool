@@ -14,9 +14,10 @@ jobs:
     steps:
       - name: Checkout (SHA-256 compatible)
         run: |
+          git config --global --add safe.directory "$PWD"
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "${{ github.sha }}"
+          git fetch --depth=1 origin "${{ github.ref }}"
           git checkout --detach FETCH_HEAD
       - name: Install GTK4 & Libadwaita dev libraries
         run: |
@@ -50,9 +51,10 @@ jobs:
           echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
       - name: Checkout (SHA-256 compatible)
         run: |
+          git config --global --add safe.directory "$PWD"
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "${{ github.sha }}"
+          git fetch --depth=1 origin "${{ github.ref }}"
           git checkout --detach FETCH_HEAD
       - name: Build .pkg.tar.zst
         run: |
@@ -73,9 +75,10 @@ jobs:
     steps:
       - name: Checkout packaging metadata (SHA-256 compatible)
         run: |
+          git config --global --add safe.directory "$PWD"
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "${{ github.sha }}"
+          git fetch --depth=1 origin "${{ github.ref }}"
           git checkout --detach FETCH_HEAD
       - uses: actions/download-artifact@v4
         with:
