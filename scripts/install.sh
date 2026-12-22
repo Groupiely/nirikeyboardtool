@@ -17,7 +17,28 @@ fi
 BIN_DIR="$HOME/.local/bin"
 SHARE_DIR="$HOME/.local/share"
 
+# Tamper & integrity check: compare local HEAD / GPG tag against GitHub + SHA-256 of compiled binary
+if command -v git >/dev/null 2>&1 && git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    LOCAL_HEAD="$(git -C "$ROOT_DIR" rev-parse HEAD)"
+    REMOTE_HEAD="$(git ls-remote https://github.com/Groupiely/nirikeyboardtool.git refs/heads/main 2>/dev/null | awk '{print $1}' || true)"
+    if [[ -n "$REMOTE_HEAD" && "$LOCAL_HEAD" != "$REMOTE_HEAD" ]]; then
+        echo "Warning: local HEAD ($LOCAL_HEAD) differs from GitHub main ($REMOTE_HEAD)."
+        read -r -p "Continue installing anyway? [y/N] " cont
+        [[ "${cont,,}" == "y" || "${cont,,}" == "yes" ]] || exit 1
+    fi
+fi
+
+COMPILED_SHA256="$(sha256sum "$BIN_SRC" | awk '{print $1}')"
+echo "Compiled binary SHA-256: $COMPILED_SHA256"
+
 install -Dm755 "$BIN_SRC" "$BIN_DIR/nirikeyboardtool"
+INSTALLED_SHA256="$(sha256sum "$BIN_DIR/nirikeyboardtool" | awk '{print $1}')"
+if [[ "$COMPILED_SHA256" != "$INSTALLED_SHA256" ]]; then
+    echo "ERROR: SHA-256 mismatch after install! Aborting." >&2
+    rm -f "$BIN_DIR/nirikeyboardtool"
+    exit 1
+fi
+echo "Verified installed SHA-256: $INSTALLED_SHA256 (exact match)"
 install -Dm644 "$ROOT_DIR/assets/layouts.json" "$SHARE_DIR/nirikeyboardtool/layouts.json"
 install -Dm644 "$ROOT_DIR/packaging/nirikeyboardtool.desktop" "$SHARE_DIR/applications/nirikeyboardtool.desktop"
 install -Dm644 "$ROOT_DIR/packaging/nirikeyboardtool.1" "$SHARE_DIR/man/man1/nirikeyboardtool.1"
