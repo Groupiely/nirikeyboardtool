@@ -1,6 +1,6 @@
 pkgbase = nirikeyboardtool
 	pkgdesc = Lightweight, rootless, failsafe keybind organizer and editor for Niri
-	pkgver = 0.9.0
+	pkgver = 0.9.9
 	pkgrel = 1
 	url = https://github.com/Groupiely/nirikeyboardtool
 	arch = x86_64
@@ -14,7 +14,7 @@ pkgbase = nirikeyboardtool
 	optdepends = bat: enhanced config preview in terminal
 	optdepends = fd: fast optional file discovery
 	optdepends = wev: inspect raw XKB key names
-	source = nirikeyboardtool::git+https://github.com/Groupiely/nirikeyboardtool.git#tag=v0.9.0?signed
+	source = nirikeyboardtool::git+https://github.com/Groupiely/nirikeyboardtool.git#tag=v0.9.9?signed
 	validpgpkeys = 1513A3E3C26F6F3E55F14A4AE39121B5BD276318
 	sha256sums = SKIP
 

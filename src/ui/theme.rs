@@ -7,6 +7,22 @@ use serde::{Deserialize, Serialize};
 
 const BASE_LAYOUT_CSS: &str = include_str!("../../assets/style.css");
 
+const TOKEN_NAMES: [&str; 13] = [
+    "nkt_bg",
+    "nkt_surface",
+    "nkt_surface_elevated",
+    "nkt_plate",
+    "nkt_border",
+    "nkt_text",
+    "nkt_muted",
+    "nkt_accent",
+    "nkt_link",
+    "nkt_capture_red",
+    "nkt_capture_red_glow",
+    "nkt_success",
+    "nkt_warning",
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemePreset {
     CatppuccinMochaLavender,
@@ -21,14 +37,14 @@ pub enum ThemePreset {
 
 impl ThemePreset {
     pub const ALL: [ThemePreset; 8] = [
-        ThemePreset::CatppuccinMochaLavender,
-        ThemePreset::CatppuccinLatte,
-        ThemePreset::Nord,
-        ThemePreset::BreezeDark,
-        ThemePreset::Noctalia,
-        ThemePreset::System24,
-        ThemePreset::GruvboxDark,
-        ThemePreset::SystemMatugen,
+        Self::CatppuccinMochaLavender,
+        Self::CatppuccinLatte,
+        Self::Nord,
+        Self::BreezeDark,
+        Self::Noctalia,
+        Self::System24,
+        Self::GruvboxDark,
+        Self::SystemMatugen,
     ];
 
     pub fn label(self) -> &'static str {
@@ -44,129 +60,49 @@ impl ThemePreset {
         }
     }
 
-    pub fn palette_css(self) -> &'static str {
-        match self {
-            Self::CatppuccinMochaLavender => {
-                "@define-color nkt_bg #1e1e2e;
-                 @define-color nkt_surface #181825;
-                 @define-color nkt_surface_elevated #313244;
-                 @define-color nkt_plate #11111b;
-                 @define-color nkt_border #45475a;
-                 @define-color nkt_text #cdd6f4;
-                 @define-color nkt_muted #a6adc8;
-                 @define-color nkt_accent #b4befe;
-                 @define-color nkt_link #89b4fa;
-                 @define-color nkt_capture_red #f38ba8;
-                 @define-color nkt_capture_red_glow #eba0ac;
-                 @define-color nkt_success #a6e3a1;
-                 @define-color nkt_warning #f9e2af;"
-            }
-            Self::CatppuccinLatte => {
-                "@define-color nkt_bg #eff1f5;
-                 @define-color nkt_surface #e6e9ef;
-                 @define-color nkt_surface_elevated #ccd0da;
-                 @define-color nkt_plate #dce0e8;
-                 @define-color nkt_border #bcc0cc;
-                 @define-color nkt_text #4c4f69;
-                 @define-color nkt_muted #6c6f85;
-                 @define-color nkt_accent #7287fd;
-                 @define-color nkt_link #1e66f5;
-                 @define-color nkt_capture_red #d20f39;
-                 @define-color nkt_capture_red_glow #e64553;
-                 @define-color nkt_success #40a02b;
-                 @define-color nkt_warning #df8e1d;"
-            }
-            Self::Nord => {
-                "@define-color nkt_bg #2e3440;
-                 @define-color nkt_surface #272c36;
-                 @define-color nkt_surface_elevated #3b4252;
-                 @define-color nkt_plate #222730;
-                 @define-color nkt_border #4c566a;
-                 @define-color nkt_text #eceff4;
-                 @define-color nkt_muted #d8dee9;
-                 @define-color nkt_accent #88c0d0;
-                 @define-color nkt_link #81a1c1;
-                 @define-color nkt_capture_red #bf616a;
-                 @define-color nkt_capture_red_glow #d08770;
-                 @define-color nkt_success #a3be8c;
-                 @define-color nkt_warning #ebcb8b;"
-            }
-            Self::BreezeDark => {
-                "@define-color nkt_bg #232629;
-                 @define-color nkt_surface #1b1e20;
-                 @define-color nkt_surface_elevated #31363b;
-                 @define-color nkt_plate #16181a;
-                 @define-color nkt_border #4d5359;
-                 @define-color nkt_text #eff0f1;
-                 @define-color nkt_muted #bdc3c7;
-                 @define-color nkt_accent #3daee9;
-                 @define-color nkt_link #2980b9;
-                 @define-color nkt_capture_red #da4453;
-                 @define-color nkt_capture_red_glow #ed1515;
-                 @define-color nkt_success #27ae60;
-                 @define-color nkt_warning #f67400;"
-            }
-            Self::Noctalia => {
-                "@define-color nkt_bg #111218;
-                 @define-color nkt_surface #161720;
-                 @define-color nkt_surface_elevated #202230;
-                 @define-color nkt_plate #0c0d12;
-                 @define-color nkt_border #2f3348;
-                 @define-color nkt_text #c0caf5;
-                 @define-color nkt_muted #8b95c9;
-                 @define-color nkt_accent #7aa2f7;
-                 @define-color nkt_link #7dcfff;
-                 @define-color nkt_capture_red #f7768e;
-                 @define-color nkt_capture_red_glow #ff9e64;
-                 @define-color nkt_success #9ece6a;
-                 @define-color nkt_warning #e0af68;"
-            }
-            Self::System24 => {
-                "@define-color nkt_bg #0c0c0e;
-                 @define-color nkt_surface #121215;
-                 @define-color nkt_surface_elevated #1b1b20;
-                 @define-color nkt_plate #08080a;
-                 @define-color nkt_border #2d2d35;
-                 @define-color nkt_text #e2e2e8;
-                 @define-color nkt_muted #8e8e9c;
-                 @define-color nkt_accent #a6da95;
-                 @define-color nkt_link #8aadf4;
-                 @define-color nkt_capture_red #ed8796;
-                 @define-color nkt_capture_red_glow #ee99a0;
-                 @define-color nkt_success #a6da95;
-                 @define-color nkt_warning #eed49f;"
-            }
-            Self::GruvboxDark => {
-                "@define-color nkt_bg #282828;
-                 @define-color nkt_surface #1d2021;
-                 @define-color nkt_surface_elevated #3c3836;
-                 @define-color nkt_plate #181a1b;
-                 @define-color nkt_border #504945;
-                 @define-color nkt_text #ebdbb2;
-                 @define-color nkt_muted #a89984;
-                 @define-color nkt_accent #d3869b;
-                 @define-color nkt_link #83a598;
-                 @define-color nkt_capture_red #fb4934;
-                 @define-color nkt_capture_red_glow #fe8019;
-                 @define-color nkt_success #b8bb26;
-                 @define-color nkt_warning #fabd2f;"
-            }
-            Self::SystemMatugen => {
-                "@define-color nkt_bg @window_bg_color;
-                 @define-color nkt_surface @view_bg_color;
-                 @define-color nkt_surface_elevated @headerbar_bg_color;
-                 @define-color nkt_plate @window_bg_color;
-                 @define-color nkt_border @borders;
-                 @define-color nkt_text @window_fg_color;
-                 @define-color nkt_muted @insensitive_fg_color;
-                 @define-color nkt_accent @accent_bg_color;
-                 @define-color nkt_link @accent_fg_color;
-                 @define-color nkt_capture_red @error_color;
-                 @define-color nkt_capture_red_glow @error_bg_color;
-                 @define-color nkt_success @success_color;
-                 @define-color nkt_warning @warning_color;"
-            }
-        }
+    pub fn palette_css(self) -> String {
+        let vals: [&str; 13] = match self {
+            Self::CatppuccinMochaLavender => [
+                "#1e1e2e", "#181825", "#313244", "#11111b", "#45475a", "#cdd6f4", "#a6adc8",
+                "#b4befe", "#89b4fa", "#f38ba8", "#eba0ac", "#a6e3a1", "#f9e2af",
+            ],
+            Self::CatppuccinLatte => [
+                "#eff1f5", "#e6e9ef", "#ccd0da", "#dce0e8", "#bcc0cc", "#4c4f69", "#6c6f85",
+                "#7287fd", "#1e66f5", "#d20f39", "#e64553", "#40a02b", "#df8e1d",
+            ],
+            Self::Nord => [
+                "#2e3440", "#272c36", "#3b4252", "#222730", "#4c566a", "#eceff4", "#d8dee9",
+                "#88c0d0", "#81a1c1", "#bf616a", "#d08770", "#a3be8c", "#ebcb8b",
+            ],
+            Self::BreezeDark => [
+                "#232629", "#1b1e20", "#31363b", "#16181a", "#4d5359", "#eff0f1", "#bdc3c7",
+                "#3daee9", "#2980b9", "#da4453", "#ed1515", "#27ae60", "#f67400",
+            ],
+            Self::Noctalia => [
+                "#111218", "#161720", "#202230", "#0c0d12", "#2f3348", "#c0caf5", "#8b95c9",
+                "#7aa2f7", "#7dcfff", "#f7768e", "#ff9e64", "#9ece6a", "#e0af68",
+            ],
+            Self::System24 => [
+                "#0c0c0e", "#121215", "#1b1b20", "#08080a", "#2d2d35", "#e2e2e8", "#8e8e9c",
+                "#a6da95", "#8aadf4", "#ed8796", "#ee99a0", "#a6da95", "#eed49f",
+            ],
+            Self::GruvboxDark => [
+                "#282828", "#1d2021", "#3c3836", "#181a1b", "#504945", "#ebdbb2", "#a89984",
+                "#d3869b", "#83a598", "#fb4934", "#fe8019", "#b8bb26", "#fabd2f",
+            ],
+            Self::SystemMatugen => [
+                "@window_bg_color", "@view_bg_color", "@headerbar_bg_color", "@window_bg_color",
+                "@borders", "@window_fg_color", "@insensitive_fg_color", "@accent_bg_color",
+                "@accent_fg_color", "@error_color", "@error_bg_color", "@success_color",
+                "@warning_color",
+            ],
+        };
+        TOKEN_NAMES
+            .iter()
+            .zip(vals)
+            .map(|(k, v)| format!("@define-color {k} {v};"))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 }
 
@@ -190,9 +126,8 @@ fn default_mouse_layout() -> String {
 
 impl Default for UserPrefs {
     fn default() -> Self {
-        let is_dark = adw::StyleManager::default().is_dark();
         Self {
-            theme: if is_dark {
+            theme: if adw::StyleManager::default().is_dark() {
                 ThemePreset::CatppuccinMochaLavender
             } else {
                 ThemePreset::CatppuccinLatte
@@ -209,19 +144,14 @@ fn prefs_path() -> Option<PathBuf> {
 }
 
 pub fn load_prefs() -> UserPrefs {
-    let Some(path) = prefs_path() else {
-        return UserPrefs::default();
-    };
-    fs::read_to_string(path)
-        .ok()
+    prefs_path()
+        .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
 pub fn save_prefs(prefs: &UserPrefs) {
-    let Some(path) = prefs_path() else {
-        return;
-    };
+    let Some(path) = prefs_path() else { return };
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
@@ -235,20 +165,15 @@ thread_local! {
 }
 
 pub fn apply_theme(preset: ThemePreset) {
-    // Respect DE/WM light/dark portal by default
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
-
-    let Some(display) = Display::default() else {
-        return;
-    };
+    let Some(display) = Display::default() else { return };
 
     ACTIVE_PROVIDER.with(|cell| {
         if let Some(old) = cell.borrow_mut().take() {
             gtk4::style_context_remove_provider_for_display(&display, &old);
         }
-        let combined = format!("{}\n{}", preset.palette_css(), BASE_LAYOUT_CSS);
         let provider = CssProvider::new();
-        provider.load_from_string(&combined);
+        provider.load_from_string(&format!("{}\n{}", preset.palette_css(), BASE_LAYOUT_CSS));
         gtk4::style_context_add_provider_for_display(
             &display,
             &provider,
@@ -257,16 +182,15 @@ pub fn apply_theme(preset: ThemePreset) {
         *cell.borrow_mut() = Some(provider);
     });
 
-    if let Some(cfg_dir) = dirs::config_dir() {
-        let user_css = cfg_dir.join("nirikeyboardtool").join("style.css");
-        if let Ok(custom) = fs::read_to_string(user_css) {
-            let user_provider = CssProvider::new();
-            user_provider.load_from_string(&custom);
-            gtk4::style_context_add_provider_for_display(
-                &display,
-                &user_provider,
-                STYLE_PROVIDER_PRIORITY_USER,
-            );
-        }
+    if let Some(custom) = dirs::config_dir()
+        .and_then(|d| fs::read_to_string(d.join("nirikeyboardtool/style.css")).ok())
+    {
+        let user_provider = CssProvider::new();
+        user_provider.load_from_string(&custom);
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &user_provider,
+            STYLE_PROVIDER_PRIORITY_USER,
+        );
     }
 }

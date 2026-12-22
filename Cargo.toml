@@ -1,6 +1,6 @@
 [package]
 name = "nirikeyboardtool"
-version = "0.9.0"
+version = "0.9.9"
 edition = "2021"
 description = "Lightweight, rootless, failsafe keybind organizer and editor for Niri"
 license = "MIT"

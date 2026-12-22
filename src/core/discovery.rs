@@ -7,6 +7,7 @@ use crate::core::CoreError;
 
 pub const BACKUP_DIR_NAME: &str = "niri-backup";
 const LEGACY_BACKUP_DIR_NAME: &str = "tool-backup";
+const MAX_DIR_DEPTH: usize = 32;
 
 #[derive(Debug, Clone)]
 pub struct NiriPaths {
@@ -58,70 +59,49 @@ pub fn is_backup_dir_name(name: &std::ffi::OsStr) -> bool {
 }
 
 pub fn copy_dir_skipping_backup(src: &Path, dst: &Path) -> Result<(), CoreError> {
-    copy_dir_bounded(src, dst, 0)
-}
-
-const MAX_DIR_DEPTH: usize = 32;
-
-fn copy_dir_bounded(src: &Path, dst: &Path, depth: usize) -> Result<(), CoreError> {
-    if depth > MAX_DIR_DEPTH || !src.exists() {
-        return Ok(());
-    }
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if is_backup_dir_name(&name) {
-            continue;
-        }
-        let ftype = entry.file_type()?;
-        if ftype.is_symlink() {
-            continue;
-        }
-        let src_path = entry.path();
-        let dst_path = dst.join(&name);
-        if ftype.is_dir() {
-            copy_dir_bounded(&src_path, &dst_path, depth + 1)?;
-        } else if ftype.is_file() {
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
+    walk_non_backup(src, dst, 0, &mut |s, d| {
+        fs::copy(s, d)?;
+        Ok(())
+    })
+    .map(|_| ())
 }
 
 /// Verifies that every non-backup regular file in `src` exists in `dst` with identical bytes.
 pub fn verify_backup_diff(src: &Path, dst: &Path) -> Result<usize, CoreError> {
-    verify_backup_bounded(src, dst, 0)
+    walk_non_backup(src, dst, 0, &mut |s, d| {
+        if fs::read(s)? != fs::read(d)? {
+            return Err(CoreError::Io(std::io::Error::other(format!(
+                "backup diff mismatch for {}",
+                s.display()
+            ))));
+        }
+        Ok(())
+    })
 }
 
-fn verify_backup_bounded(src: &Path, dst: &Path, depth: usize) -> Result<usize, CoreError> {
-    if depth > MAX_DIR_DEPTH {
+fn walk_non_backup(
+    src: &Path,
+    dst: &Path,
+    depth: usize,
+    on_file: &mut impl FnMut(&Path, &Path) -> Result<(), CoreError>,
+) -> Result<usize, CoreError> {
+    if depth > MAX_DIR_DEPTH || !src.exists() {
         return Ok(0);
     }
+    fs::create_dir_all(dst)?;
     let mut count = 0;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
         let name = entry.file_name();
-        if is_backup_dir_name(&name) {
-            continue;
-        }
         let ftype = entry.file_type()?;
-        if ftype.is_symlink() {
+        if is_backup_dir_name(&name) || ftype.is_symlink() {
             continue;
         }
-        let src_path = entry.path();
-        let dst_path = dst.join(&name);
+        let (sp, dp) = (entry.path(), dst.join(&name));
         if ftype.is_dir() {
-            count += verify_backup_bounded(&src_path, &dst_path, depth + 1)?;
+            count += walk_non_backup(&sp, &dp, depth + 1, on_file)?;
         } else if ftype.is_file() {
-            let src_bytes = fs::read(&src_path)?;
-            let dst_bytes = fs::read(&dst_path)?;
-            if src_bytes != dst_bytes {
-                return Err(CoreError::Io(std::io::Error::other(format!(
-                    "backup diff mismatch for {}",
-                    src_path.display()
-                ))));
-            }
+            on_file(&sp, &dp)?;
             count += 1;
         }
     }
