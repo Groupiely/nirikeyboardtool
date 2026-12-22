@@ -12,7 +12,12 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
       - name: Install GTK4 & Libadwaita dev libraries
         run: |
           sudo apt-get update
@@ -43,7 +48,12 @@ jobs:
           pacman -Syu --noconfirm --needed base-devel git rust gtk4 libadwaita niri
           useradd -m builder
           echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
       - name: Build .pkg.tar.zst
         run: |
           chown -R builder:builder "$PWD"
