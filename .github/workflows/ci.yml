@@ -63,3 +63,35 @@ jobs:
         with:
           name: nirikeyboardtool-arch-pkg
           path: packaging/*.pkg.tar.zst
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-and-test, arch-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout packaging metadata (SHA-256 compatible)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish GitHub Release with binary, PKGBUILD, .pkg.tar.zst & SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-assets
+          cp dist/nirikeyboardtool-linux-x86_64/nirikeyboardtool release-assets/nirikeyboardtool-linux-x86_64
+          cp dist/nirikeyboardtool-arch-pkg/*.pkg.tar.zst release-assets/
+          cp packaging/PKGBUILD packaging/.SRCINFO release-assets/
+          (cd release-assets && sha256sum * > SHA256SUMS)
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes
+          fi
