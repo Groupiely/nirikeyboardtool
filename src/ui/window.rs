@@ -6,18 +6,19 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::{Application, ApplicationWindow, HeaderBar, Toast, ToastOverlay};
 use gtk4::{
-    Align, Box as GtkBox, Button, Entry, EventControllerMotion, FileDialog, FlowBox, Label,
-    ListBox, MenuButton, Orientation, Paned, ScrolledWindow, SelectionMode, ToggleButton,
-    UriLauncher,
+    Align, Box as GtkBox, Button, Entry, EventControllerKey, EventControllerMotion, FileDialog,
+    FlowBox, Label, ListBox, MenuButton, Orientation, Paned, Popover, Revealer,
+    RevealerTransitionType, ScrolledWindow, SelectionMode, ToggleButton, UriLauncher,
+    Window as GtkWindow,
 };
 
-use crate::core::discovery::{create_backup, NiriPaths};
+use crate::core::discovery::{ensure_baseline_backup, NiriPaths};
 use crate::core::include_graph::stage_workspace;
 use crate::core::layouts::{import_layout_json, LayoutRegistry};
 use crate::core::organizer::{
-    action_priority, categorize_action, extract_keybinds, render_keybinds_kdl,
-    should_default_allow_inhibiting_false, should_default_repeat_false, write_wip_outputs,
-    ActionPriority, BindCategory, KeybindEntry,
+    action_priority, apply_niri_changes, categorize_action, extract_keybinds, render_keybinds_kdl,
+    should_default_allow_inhibiting_false, should_default_repeat_false, unified_diff_lines,
+    write_wip_outputs, ActionPriority, BindCategory, KeybindEntry,
 };
 use crate::core::validate_config;
 use crate::env::{discover_desktop_apps, list_niri_actions, lookup_cached_device, probe_environment};
@@ -25,7 +26,7 @@ use crate::i18n::tr;
 use crate::ui::dialogs::{
     show_keybind_guide_popup, show_startup_backup_dialog, show_uninstall_dialog, url_encode_simple,
 };
-use crate::ui::keyboard_view::{normalize_key_token, KeyHoverCallback, KeyboardOverview};
+use crate::ui::keyboard_view::{normalize_key_token, KeyClickCallback, KeyHoverCallback, KeyboardOverview};
 use crate::ui::layout_probe::show_layout_probe_dialog;
 use crate::ui::theme::{apply_theme, load_prefs, save_prefs, ThemePreset, UserPrefs};
 use crate::ui::timewatch_capture::TimewatchCapture;
@@ -38,6 +39,7 @@ const GH_REPO_URL: &str = "https://github.com/Groupiely/nirikeyboardtool";
 const GH_NEW_ISSUE_BASE: &str = "https://github.com/Groupiely/nirikeyboardtool/issues/new";
 
 type RebuildSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+type ActiveKbdSlot = Rc<RefCell<Option<(Rc<KeyboardOverview>, KeyHoverCallback)>>>;
 
 pub fn build_ui(app: &Application) {
     let env = probe_environment();
@@ -67,7 +69,7 @@ pub fn build_ui(app: &Application) {
     let toast_overlay = ToastOverlay::new();
     let window = ApplicationWindow::builder()
         .application(app)
-        .title("nirikeyboardtool")
+        .title("Niri Keybind Tool")
         .default_width(1100)
         .default_height(720)
         .build();
@@ -145,7 +147,7 @@ pub fn build_ui(app: &Application) {
 
     let scroller = ScrolledWindow::new();
     scroller.set_vexpand(true);
-    let content_box = vbox(12);
+    let content_box = vbox(4);
     scroller.set_child(Some(&content_box));
     append_all(&right_col, &[add_card.upcast_ref(), scroller.upcast_ref()]);
     workspace_split.set_start_child(Some(&sidebar_box));
@@ -162,50 +164,127 @@ pub fn build_ui(app: &Application) {
     });
 
     let layout_name = env.active_layout.clone();
+    let collapsed_cats: Rc<RefCell<HashSet<BindCategory>>> = Rc::new(RefCell::new(HashSet::new()));
+    let active_kbd: ActiveKbdSlot = Rc::new(RefCell::new(None));
     let rebuild_slot: RebuildSlot = Rc::new(RefCell::new(None));
     let rebuild_ui: Rc<dyn Fn()> = {
         let (entries, content_box, sidebar_list, toast_overlay, registry) = (
             Rc::clone(&entries), content_box.clone(), sidebar_list.clone(), toast_overlay.clone(), Rc::clone(&registry),
         );
-        let (all_actions, cmd_e, prefs_ui, slot) = (
+    let (all_actions, cmd_e, prefs_ui, slot, collapsed, ak, window) = (
             Rc::clone(&all_niri_actions), cmd_entry.clone(), Rc::clone(&prefs), Rc::clone(&rebuild_slot),
+            Rc::clone(&collapsed_cats), Rc::clone(&active_kbd), window.clone(),
         );
         Rc::new(move || {
             clear_children(&content_box);
             clear_children(&sidebar_list);
 
             let row_widgets: Rc<RefCell<Vec<(usize, GtkBox)>>> = Rc::new(RefCell::new(Vec::new()));
+            let cat_headers: Rc<RefCell<Vec<(BindCategory, GtkBox)>>> = Rc::new(RefCell::new(Vec::new()));
             let on_hover: KeyHoverCallback = {
-                let (rw, eh) = (Rc::clone(&row_widgets), Rc::clone(&entries));
+                let (rw, ch, eh) = (Rc::clone(&row_widgets), Rc::clone(&cat_headers), Rc::clone(&entries));
                 Rc::new(move |hk| {
                     let g = eh.borrow();
+                    let mut matched_cats = HashSet::new();
                     for (idx, rb) in rw.borrow().iter() {
                         let matched = hk.is_some_and(|k| g.get(*idx).is_some_and(|e| e.hotkey.split('+').any(|t| normalize_key_token(t) == k)));
-                        if matched { rb.add_css_class("nkt-row-highlight"); } else { rb.remove_css_class("nkt-row-highlight"); }
+                        if matched {
+                            rb.add_css_class("nkt-row-highlight");
+                            if let Some(e) = g.get(*idx) { matched_cats.insert(e.category); }
+                        } else {
+                            rb.remove_css_class("nkt-row-highlight");
+                        }
+                    }
+                    for (cat, hb) in ch.borrow().iter() {
+                        if matched_cats.contains(cat) { hb.add_css_class("nkt-row-highlight"); } else { hb.remove_css_class("nkt-row-highlight"); }
                     }
                 })
             };
 
+            let on_key_click: KeyClickCallback = {
+                let (ec, ov, sl, ce, win_c) = (
+                    Rc::clone(&entries), toast_overlay.clone(), Rc::clone(&slot), cmd_e.clone(), window.clone(),
+                );
+                Rc::new(move |key_id, cap| {
+                    let norm = normalize_key_token(key_id);
+                    let matches: Vec<(usize, String, String)> = ec
+                        .borrow()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, e)| e.hotkey.split('+').any(|t| normalize_key_token(t) == norm))
+                        .map(|(i, e)| (i, e.hotkey.clone(), e.action.clone()))
+                        .collect();
+
+                    let pop = Popover::new();
+                    pop.set_parent(cap);
+                    let box_v = vbox(6);
+                    box_v.set_margin_top(8);
+                    box_v.set_margin_bottom(8);
+                    box_v.set_margin_start(10);
+                    box_v.set_margin_end(10);
+
+                    if matches.is_empty() {
+                        box_v.append(&muted_lbl(&format!("No shortcut uses '{key_id}'")));
+                        let add_b = flat_btn("+ Add new shortcut...");
+                        let (p, c) = (pop.clone(), ce.clone());
+                        add_b.connect_clicked(move |_| { p.popdown(); c.grab_focus(); });
+                        box_v.append(&add_b);
+                    } else {
+                        box_v.append(&section_hdr(&format!("Shortcuts on '{key_id}'")));
+                        for (idx, hk, action) in matches {
+                            let row = hbox(8);
+                            let lbl = left_lbl(&format!("{hk}  →  {action}"));
+                            lbl.set_hexpand(true);
+                            let edit_b = Button::with_label("Change...");
+                            edit_b.add_css_class("suggested-action");
+                            let (p, e_ref, ov_c, sl_c, w_c) = (
+                                pop.clone(), Rc::clone(&ec), ov.clone(), Rc::clone(&sl), win_c.clone(),
+                            );
+                            edit_b.connect_clicked(move |_| {
+                                p.popdown();
+                                show_quick_rebind_dialog(&w_c, idx, &e_ref, &ov_c, &sl_c);
+                            });
+                            append_all(&row, &[lbl.upcast_ref(), edit_b.upcast_ref()]);
+                            box_v.append(&row);
+                        }
+                    }
+                    pop.set_child(Some(&box_v));
+                    pop.connect_closed(|p| p.unparent());
+                    pop.popup();
+                })
+            };
+
             let (kb_id, m_id) = (prefs_ui.borrow().kb_layout_id.clone(), prefs_ui.borrow().mouse_layout_id.clone());
-            let kbd_overview = Rc::new(KeyboardOverview::new(&registry.borrow(), &entries.borrow(), &layout_name, &kb_id, &m_id, on_hover));
+            let kbd_overview = Rc::new(KeyboardOverview::new(&registry.borrow(), &entries.borrow(), &layout_name, &kb_id, &m_id, Rc::clone(&on_hover), on_key_click));
+            *ak.borrow_mut() = Some((Rc::clone(&kbd_overview), on_hover));
             content_box.append(&kbd_overview.root);
             populate_unused_sidebar(&sidebar_list, &entries.borrow(), &all_actions, &cmd_e);
 
             for cat in BindCategory::ALL {
                 let indices: Vec<usize> = entries.borrow().iter().enumerate().filter_map(|(i, e)| (e.category == cat).then_some(i)).collect();
                 if indices.is_empty() { continue; }
-                let card = vbox(8);
-                card.add_css_class("nkt-card");
+                let count = indices.len();
+                let is_collapsed = collapsed.borrow().contains(&cat);
+
+                let card = vbox(4);
+                card.add_css_class("nkt-section");
+                if !is_collapsed { card.add_css_class("expanded"); }
                 let hdr_row = hbox(8);
-                let cat_lbl = left_lbl(cat.title());
+                let cat_lbl = left_lbl(&format!("{} {} ({count})", if is_collapsed { "▸" } else { "▾" }, cat.title()));
                 cat_lbl.add_css_class("nkt-category-title");
                 cat_lbl.set_hexpand(true);
-                hdr_row.append(&cat_lbl);
+                let toggle_btn = Button::new();
+                toggle_btn.add_css_class("flat");
+                toggle_btn.set_hexpand(true);
+                toggle_btn.set_child(Some(&cat_lbl));
+                toggle_btn.set_tooltip_text(Some("Click to collapse or expand category"));
+                hdr_row.append(&toggle_btn);
                 if cat == BindCategory::Window {
                     let tip = muted_lbl(tr("window_tip"));
                     tip.set_halign(Align::End);
                     hdr_row.append(&tip);
                 }
+                cat_headers.borrow_mut().push((cat, hdr_row.clone()));
                 card.append(&hdr_row);
 
                 let grid = FlowBox::new();
@@ -213,14 +292,33 @@ pub fn build_ui(app: &Application) {
                 grid.set_homogeneous(true);
                 grid.set_min_children_per_line(1);
                 grid.set_max_children_per_line(2);
-                grid.set_column_spacing(12);
-                grid.set_row_spacing(4);
+                grid.set_column_spacing(10);
+                grid.set_row_spacing(2);
+                grid.set_valign(Align::Start);
                 for idx in indices {
                     let row = build_bind_row(idx, &entries, &toast_overlay, &kbd_overview, &slot);
                     row_widgets.borrow_mut().push((idx, row.clone()));
                     grid.insert(&row, -1);
                 }
-                card.append(&grid);
+
+                let revealer = Revealer::new();
+                revealer.set_transition_type(RevealerTransitionType::SlideDown);
+                revealer.set_transition_duration(120);
+                revealer.set_child(Some(&grid));
+                revealer.set_reveal_child(!is_collapsed);
+                toggle_btn.connect_clicked({
+                    let (col, rev, lbl, sec) = (Rc::clone(&collapsed), revealer.clone(), cat_lbl.clone(), card.clone());
+                    move |_| {
+                        let now_collapsed = {
+                            let mut set = col.borrow_mut();
+                            if !set.remove(&cat) { set.insert(cat); true } else { false }
+                        };
+                        rev.set_reveal_child(!now_collapsed);
+                        if now_collapsed { sec.remove_css_class("expanded"); } else { sec.add_css_class("expanded"); }
+                        lbl.set_text(&format!("{} {} ({count})", if now_collapsed { "▸" } else { "▾" }, cat.title()));
+                    }
+                });
+                card.append(&revealer);
                 content_box.append(&card);
             }
         })
@@ -269,9 +367,35 @@ pub fn build_ui(app: &Application) {
     append_all(&root_box, &[header.upcast_ref(), env_label.upcast_ref(), workspace_split.upcast_ref()]);
 
     save_btn.connect_clicked({
-        let (entries, overlay) = (Rc::clone(&entries), toast_overlay.clone());
-        move |_| save_and_validate(&entries.borrow(), &overlay)
+        let (win, entries, overlay) = (window.clone(), Rc::clone(&entries), toast_overlay.clone());
+        move |_| save_and_validate(&win, &entries.borrow(), &overlay)
     });
+
+    let win_keys = EventControllerKey::new();
+    win_keys.connect_key_pressed({
+        let (ak, ce) = (Rc::clone(&active_kbd), cmd_entry.clone());
+        move |_, keyval, _, _| {
+            if ce.has_focus() { return gtk4::glib::Propagation::Proceed; }
+            if let Some(name) = keyval.name() {
+                let tok = normalize_key_token(&name);
+                if let Some((ref kbd, ref hover_cb)) = *ak.borrow() {
+                    kbd.highlight_hotkey(&tok);
+                    hover_cb(Some(&tok));
+                }
+            }
+            gtk4::glib::Propagation::Proceed
+        }
+    });
+    win_keys.connect_key_released({
+        let ak = Rc::clone(&active_kbd);
+        move |_, _, _, _| {
+            if let Some((ref kbd, ref hover_cb)) = *ak.borrow() {
+                kbd.clear_highlight();
+                hover_cb(None);
+            }
+        }
+    });
+    window.add_controller(win_keys);
 
     toast_overlay.set_child(Some(&root_box));
     window.set_content(Some(&toast_overlay));
@@ -311,60 +435,172 @@ fn build_help_menu(
     overlay: &ToastOverlay,
     rebuild_ui: &Rc<dyn Fn()>,
 ) -> MenuButton {
-    let hbox_v = vbox(4);
-    let (guide_b, first_b, detect_b, json_b, uninst_b, repo_b) = (
+    let menu_v = vbox(4);
+    let (settings_b, guide_b, first_b, repo_b, uninst_b) = (
+        flat_btn("Settings (Theme & Layouts)..."),
         flat_btn("Keybind Guide (KEYBIND-GUIDE.md)"),
-        flat_btn("First-Prompt Info (Backup Wizard)"),
-        flat_btn("Detect Layout (3-Key Probe)"),
-        flat_btn("Add layout.json (VIA/QMK)..."),
-        flat_btn("Uninstall nirikeyboardtool..."),
+        flat_btn("Backup Wizard"),
         flat_btn("GitHub Repository"),
+        flat_btn("Uninstall Niri Keybind Tool..."),
     );
-    append_all(&hbox_v, &[
-        guide_b.upcast_ref(), first_b.upcast_ref(), detect_b.upcast_ref(),
-        json_b.upcast_ref(), uninst_b.upcast_ref(), repo_b.upcast_ref(),
+    append_all(&menu_v, &[
+        settings_b.upcast_ref(), guide_b.upcast_ref(), first_b.upcast_ref(),
+        repo_b.upcast_ref(), uninst_b.upcast_ref(),
     ]);
-    let (menu_btn, pop) = popover_menu(tr("help"), &hbox_v);
+    let (menu_btn, pop) = popover_menu(tr("help"), &menu_v);
 
-    hbox_v.append(&section_hdr("Theme"));
+    settings_b.connect_clicked({
+        let (w, p, pr, rg, ov, rb) = (win.clone(), pop.clone(), Rc::clone(prefs), Rc::clone(registry), overlay.clone(), Rc::clone(rebuild_ui));
+        move |_| { p.popdown(); show_settings_dialog(&w, &pr, &rg, &ov, &rb); }
+    });
+    guide_b.connect_clicked({ let (e, w, o, p) = (Rc::clone(entries), win.clone(), overlay.clone(), pop.clone()); move |_| { p.popdown(); show_keybind_guide_popup(&w, &e.borrow(), &o); } });
+    first_b.connect_clicked({ let (w, a, o, p, pr) = (win.clone(), app.clone(), overlay.clone(), pop.clone(), Rc::clone(prefs)); move |_| { p.popdown(); show_startup_backup_dialog(&w, &a, &o, &pr); } });
+    repo_b.connect_clicked({ let (w, p) = (win.clone(), pop.clone()); move |_| { p.popdown(); UriLauncher::new(GH_REPO_URL).launch(Some(&w), None::<&gtk4::gio::Cancellable>, |_| {}); } });
+    uninst_b.connect_clicked({ let (w, a, o, p) = (win.clone(), app.clone(), overlay.clone(), pop.clone()); move |_| { p.popdown(); show_uninstall_dialog(&w, &a, &o); } });
+    menu_btn
+}
+
+fn show_quick_rebind_dialog(
+    win: &ApplicationWindow,
+    idx: usize,
+    entries: &Rc<RefCell<Vec<KeybindEntry>>>,
+    overlay: &ToastOverlay,
+    slot: &RebuildSlot,
+) {
+    let Some(item) = entries.borrow().get(idx).cloned() else { return };
+    let dialog = GtkWindow::builder()
+        .title(format!("Rebind — {}", item.action))
+        .transient_for(win)
+        .modal(true)
+        .default_width(380)
+        .build();
+    dialog.add_css_class("nkt-window");
+
+    let body = vbox(10);
+    body.set_margin_top(14);
+    body.set_margin_bottom(14);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+    body.append(&left_lbl(&format!("Action: {}", item.action)));
+    body.append(&muted_lbl(&item.eli5_comment()));
+
+    let capture = TimewatchCapture::new(&item.hotkey, {
+        let (er, ov, sl, d) = (Rc::clone(entries), overlay.clone(), Rc::clone(slot), dialog.clone());
+        move |new_hk| {
+            if let Some(t) = er.borrow_mut().get_mut(idx) {
+                t.hotkey = new_hk.clone();
+                if t.is_quit_bind() {
+                    ov.add_toast(Toast::new("Heads up: Quit/Close Niri bind updated (confirmation stays active by default)."));
+                }
+            }
+            ov.add_toast(Toast::new(&format!("Updated shortcut to {new_hk}")));
+            let sl_c = Rc::clone(&sl);
+            gtk4::glib::idle_add_local_once(move || {
+                if let Some(ref f) = *sl_c.borrow() { f(); }
+            });
+            d.close();
+        }
+    });
+    body.append(&capture.root);
+    dialog.set_child(Some(&body));
+    dialog.present();
+}
+
+fn show_settings_dialog(
+    win: &ApplicationWindow,
+    prefs: &Rc<RefCell<UserPrefs>>,
+    registry: &Rc<RefCell<LayoutRegistry>>,
+    overlay: &ToastOverlay,
+    rebuild_ui: &Rc<dyn Fn()>,
+) {
+    let dialog = GtkWindow::builder()
+        .title("Settings — Niri Keybind Tool")
+        .transient_for(win)
+        .modal(true)
+        .default_width(420)
+        .default_height(520)
+        .build();
+    dialog.add_css_class("nkt-window");
+
+    let scroller = ScrolledWindow::new();
+    scroller.set_vexpand(true);
+    let body = vbox(10);
+    body.set_margin_top(14);
+    body.set_margin_bottom(14);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+
+    body.append(&section_hdr("Theme"));
+    let theme_box = vbox(2);
+    theme_box.add_css_class("nkt-card");
     for preset in ThemePreset::ALL {
         let b = flat_btn(preset.label());
-        let (p, pr, ov) = (pop.clone(), Rc::clone(prefs), overlay.clone());
+        let (pr, ov) = (Rc::clone(prefs), overlay.clone());
         b.connect_clicked(move |_| {
             apply_theme(preset);
             pr.borrow_mut().theme = preset;
             save_prefs(&pr.borrow());
-            p.popdown();
             ov.add_toast(Toast::new(&format!("Theme: {}", preset.label())));
         });
-        hbox_v.append(&b);
+        theme_box.append(&b);
     }
+    body.append(&theme_box);
 
     let reg_snap = registry.borrow().clone();
-    hbox_v.append(&section_hdr("Keyboard Layout"));
+    body.append(&section_hdr("Keyboard Layout"));
+    let kb_box = vbox(2);
+    kb_box.add_css_class("nkt-card");
     for kb in &reg_snap.keyboards {
         let b = flat_btn(&kb.label);
-        let (p, pr, rb, id) = (pop.clone(), Rc::clone(prefs), Rc::clone(rebuild_ui), kb.id.clone());
-        b.connect_clicked(move |_| { pr.borrow_mut().kb_layout_id = id.clone(); save_prefs(&pr.borrow()); p.popdown(); rb(); });
-        hbox_v.append(&b);
+        let (pr, rb, id, ov) = (Rc::clone(prefs), Rc::clone(rebuild_ui), kb.id.clone(), overlay.clone());
+        b.connect_clicked(move |_| {
+            pr.borrow_mut().kb_layout_id = id.clone();
+            save_prefs(&pr.borrow());
+            rb();
+            ov.add_toast(Toast::new(&format!("Keyboard layout: {id}")));
+        });
+        kb_box.append(&b);
     }
-    hbox_v.append(&section_hdr("Mouse Button Tier"));
+    body.append(&kb_box);
+
+    body.append(&section_hdr("Mouse Button Tier"));
+    let mouse_box = vbox(2);
+    mouse_box.add_css_class("nkt-card");
     for m in &reg_snap.mice {
         let b = flat_btn(&m.label);
-        let (p, pr, rb, id) = (pop.clone(), Rc::clone(prefs), Rc::clone(rebuild_ui), m.id.clone());
-        b.connect_clicked(move |_| { pr.borrow_mut().mouse_layout_id = id.clone(); save_prefs(&pr.borrow()); p.popdown(); rb(); });
-        hbox_v.append(&b);
+        let (pr, rb, id, ov) = (Rc::clone(prefs), Rc::clone(rebuild_ui), m.id.clone(), overlay.clone());
+        b.connect_clicked(move |_| {
+            pr.borrow_mut().mouse_layout_id = id.clone();
+            save_prefs(&pr.borrow());
+            rb();
+            ov.add_toast(Toast::new(&format!("Mouse layout: {id}")));
+        });
+        mouse_box.append(&b);
     }
+    body.append(&mouse_box);
 
-    repo_b.connect_clicked({ let (w, p) = (win.clone(), pop.clone()); move |_| { p.popdown(); UriLauncher::new(GH_REPO_URL).launch(Some(&w), None::<&gtk4::gio::Cancellable>, |_| {}); } });
-    guide_b.connect_clicked({ let (e, w, o, p) = (Rc::clone(entries), win.clone(), overlay.clone(), pop.clone()); move |_| { p.popdown(); show_keybind_guide_popup(&w, &e.borrow(), &o); } });
-    detect_b.connect_clicked({ let (w, p, pr, rb, rg) = (win.clone(), pop.clone(), Rc::clone(prefs), Rc::clone(rebuild_ui), Rc::clone(registry)); move |_| { p.popdown(); let rb_wrap = Rc::new({ let (rb, rg) = (Rc::clone(&rb), Rc::clone(&rg)); move || { *rg.borrow_mut() = LayoutRegistry::load(); rb(); } }); show_layout_probe_dialog(&w, &pr, rb_wrap); } });
-    uninst_b.connect_clicked({ let (w, a, o, p) = (win.clone(), app.clone(), overlay.clone(), pop.clone()); move |_| { p.popdown(); show_uninstall_dialog(&w, &a, &o); } });
-    first_b.connect_clicked({ let (w, a, o, p, pr) = (win.clone(), app.clone(), overlay.clone(), pop.clone(), Rc::clone(prefs)); move |_| { p.popdown(); show_startup_backup_dialog(&w, &a, &o, &pr); } });
-    json_b.connect_clicked({
-        let (w, p, pr, rb, rg, ov) = (win.clone(), pop.clone(), Rc::clone(prefs), Rc::clone(rebuild_ui), Rc::clone(registry), overlay.clone());
+    body.append(&section_hdr("Hardware Tools"));
+    let tools_row = hbox(8);
+    let detect_b = Button::with_label("Detect Layout (3-Key Probe)");
+    let json_b = Button::with_label("Add layout.json...");
+    append_all(&tools_row, &[detect_b.upcast_ref(), json_b.upcast_ref()]);
+    body.append(&tools_row);
+
+    detect_b.connect_clicked({
+        let (d, w, pr, rb, rg) = (dialog.clone(), win.clone(), Rc::clone(prefs), Rc::clone(rebuild_ui), Rc::clone(registry));
         move |_| {
-            p.popdown();
+            d.close();
+            let rb_wrap = Rc::new({
+                let (rb, rg) = (Rc::clone(&rb), Rc::clone(&rg));
+                move || { *rg.borrow_mut() = LayoutRegistry::load(); rb(); }
+            });
+            show_layout_probe_dialog(&w, &pr, rb_wrap);
+        }
+    });
+    json_b.connect_clicked({
+        let (d, w, pr, rb, rg, ov) = (dialog.clone(), win.clone(), Rc::clone(prefs), Rc::clone(rebuild_ui), Rc::clone(registry), overlay.clone());
+        move |_| {
+            d.close();
             let (pr_c, rb_c, rg_c, ov_c) = (Rc::clone(&pr), Rc::clone(&rb), Rc::clone(&rg), ov.clone());
             FileDialog::builder().title("Select VIA / QMK / nirikeyboardtool layout.json").build().open(
                 Some(&w),
@@ -387,7 +623,10 @@ fn build_help_menu(
             );
         }
     });
-    menu_btn
+
+    scroller.set_child(Some(&body));
+    dialog.set_child(Some(&scroller));
+    dialog.present();
 }
 
 fn build_app_picker(cmd_entry: &Entry) -> MenuButton {
@@ -454,24 +693,31 @@ fn build_bind_row(
     slot: &RebuildSlot,
 ) -> GtkBox {
     let item = entries.borrow()[idx].clone();
-    let row = hbox(8);
-    row.set_margin_top(2);
-    row.set_margin_bottom(2);
+    let row = hbox(6);
+    row.set_margin_top(0);
+    row.set_margin_bottom(0);
+    row.set_valign(Align::Center);
 
     let capture = TimewatchCapture::new(&item.hotkey, {
-        let (er, ov) = (Rc::clone(entries), overlay.clone());
+        let (er, ov, sl) = (Rc::clone(entries), overlay.clone(), Rc::clone(slot));
         move |new_hk| {
             if let Some(t) = er.borrow_mut().get_mut(idx) {
-                t.hotkey = new_hk;
+                t.hotkey = new_hk.clone();
                 if t.is_quit_bind() {
                     ov.add_toast(Toast::new("Heads up: Quit/Close Niri bind updated (confirmation stays active by default)."));
                 }
             }
+            ov.add_toast(Toast::new(&format!("Updated shortcut to {new_hk}")));
+            let sl_c = Rc::clone(&sl);
+            gtk4::glib::idle_add_local_once(move || {
+                if let Some(ref f) = *sl_c.borrow() { f(); }
+            });
         }
     });
 
-    let info_box = vbox(2);
+    let info_box = vbox(0);
     info_box.set_hexpand(true);
+    info_box.set_valign(Align::Center);
     let action_text = if item.args.is_empty() { item.action.clone() } else { format!("{} {}", item.action, item.args.join(" ")) };
     let action_lbl = left_lbl(&action_text);
     action_lbl.set_wrap(true);
@@ -513,23 +759,92 @@ fn apply_priority_class(lbl: &Label, prio: ActionPriority) {
     }
 }
 
-fn save_and_validate(entries: &[KeybindEntry], overlay: &ToastOverlay) {
+fn save_and_validate(win: &ApplicationWindow, entries: &[KeybindEntry], overlay: &ToastOverlay) {
     let Ok(paths) = NiriPaths::discover() else { overlay.add_toast(Toast::new("No ~/.config/niri/config.kdl found.")); return; };
-    let (backup_dir, verified) = match create_backup(&paths.config_dir) {
+    let (backup_dir, verified, created) = match ensure_baseline_backup(&paths.config_dir) {
         Ok(res) => res,
         Err(e) => { overlay.add_toast(Toast::new(&format!("Backup failed: {e}"))); return; }
     };
     let Ok(staged) = stage_workspace(&paths.config_dir) else { overlay.add_toast(Toast::new("Staging failed.")); return; };
+    let orig_kdl = extract_keybinds(&staged.files).map(|e| render_keybinds_kdl(&e)).unwrap_or_default();
+    let new_kdl = render_keybinds_kdl(entries);
+    let diff = unified_diff_lines(&orig_kdl, &new_kdl);
     let wip = staged.staging_dir.join("WIP-KB.kdl");
-    if let Err(e) = std::fs::write(&wip, render_keybinds_kdl(entries)) {
+    if let Err(e) = std::fs::write(&wip, &new_kdl) {
         overlay.add_toast(Toast::new(&format!("Failed writing staged WIP-KB.kdl: {e}")));
         return;
     }
     match validate_config(&staged.niri_copy_kdl).and_then(|()| validate_config(&wip)) {
         Ok(()) => match write_wip_outputs(&paths.config_dir, entries) {
-            Ok(()) => overlay.add_toast(Toast::new(&format!("Validated! Verified {verified} backup files in {} & wrote WIP-KB.kdl + KEYBIND-GUIDE.md.", backup_dir.display()))),
+            Ok(()) => {
+                if let Some(diff_path) = backup_dir.parent().map(|p| p.join("changes.diff")) {
+                    let _ = std::fs::write(&diff_path, &diff);
+                }
+                let msg = if created {
+                    format!("Validated! Baseline backup verified ({verified} files) — diff saved, originals untouched.")
+                } else {
+                    "Validated! Reused baseline backup (no full copy) — diff saved, originals untouched.".into()
+                };
+                overlay.add_toast(Toast::new(&msg));
+                show_diff_dialog(win, &diff, &backup_dir, paths.config_dir, entries.to_vec(), overlay.clone());
+            }
             Err(e) => overlay.add_toast(Toast::new(&format!("Write failed: {e}"))),
         },
         Err(e) => overlay.add_toast(Toast::new(&format!("niri validate failed — original config untouched: {e}"))),
     }
+}
+
+fn show_diff_dialog(
+    win: &ApplicationWindow,
+    diff: &str,
+    backup_dir: &std::path::Path,
+    config_dir: PathBuf,
+    entries: Vec<KeybindEntry>,
+    overlay: ToastOverlay,
+) {
+    let dialog = GtkWindow::builder()
+        .title("WIP-KB.kdl Diff (originals untouched)")
+        .transient_for(win)
+        .modal(true)
+        .default_width(680)
+        .default_height(420)
+        .build();
+    dialog.add_css_class("nkt-window");
+
+    let body = vbox(8);
+    body.set_margin_top(12);
+    body.set_margin_bottom(12);
+    body.set_margin_start(14);
+    body.set_margin_end(14);
+    body.append(&muted_lbl(&format!("Backup verified at: {}", backup_dir.display())));
+    let scroller = ScrolledWindow::new();
+    scroller.set_vexpand(true);
+    let tv = gtk4::TextView::new();
+    tv.set_editable(false);
+    tv.set_monospace(true);
+    tv.buffer().set_text(diff);
+    scroller.set_child(Some(&tv));
+    body.append(&scroller);
+    let btn_row = hbox(8);
+    btn_row.set_halign(Align::End);
+    let apply_b = Button::with_label("Apply to Niri Config (./nkb/nirikbconfig.kdl)");
+    apply_b.add_css_class("suggested-action");
+    apply_b.connect_clicked({
+        let d = dialog.clone();
+        move |_| {
+            match apply_niri_changes(&config_dir, &entries) {
+                Ok((total, added)) => overlay.add_toast(Toast::new(&format!(
+                    "Applied! Wrote {total} ordered binds ({added} marked [nkt-added]) to ./nkb/nirikbconfig.kdl."
+                ))),
+                Err(e) => overlay.add_toast(Toast::new(&format!("Apply failed (config untouched): {e}"))),
+            }
+            d.close();
+        }
+    });
+    let close_b = Button::with_label("Close");
+    close_b.connect_clicked({ let d = dialog.clone(); move |_| d.close() });
+    append_all(&btn_row, &[close_b.upcast_ref(), apply_b.upcast_ref()]);
+    body.append(&btn_row);
+    dialog.set_child(Some(&body));
+    dialog.present();
 }

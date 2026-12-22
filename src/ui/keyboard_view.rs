@@ -2,13 +2,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use gtk4::{Align, Box as GtkBox, EventControllerMotion, Grid, Label};
+use gtk4::{Align, Box as GtkBox, EventControllerMotion, GestureClick, Grid, Label};
 
 use crate::core::layouts::{apply_xkb_legend, KeyDef, LayoutRegistry};
 use crate::core::organizer::KeybindEntry;
 use crate::ui::{hbox, left_lbl, muted_lbl, vbox};
 
 pub type KeyHoverCallback = Rc<dyn Fn(Option<&str>)>;
+pub type KeyClickCallback = Rc<dyn Fn(&str, &Label)>;
 
 pub struct KeyboardOverview {
     pub root: GtkBox,
@@ -23,6 +24,7 @@ impl KeyboardOverview {
         kb_id: &str,
         mouse_id: &str,
         on_key_hover: KeyHoverCallback,
+        on_key_click: KeyClickCallback,
     ) -> Self {
         let (kb_def, mouse_def) = (registry.keyboard_by_id(kb_id), registry.mouse_by_id(mouse_id));
         let root = vbox(8);
@@ -54,7 +56,7 @@ impl KeyboardOverview {
             let mut col = 0_i32;
             for kd in row {
                 let span = unit_cols(kd.w.as_deref());
-                let cap = make_cap(apply_xkb_legend(&kd.l, &kd.k, xkb_layout_name), kd, &by_key, false, &on_key_hover);
+                let cap = make_cap(apply_xkb_legend(&kd.l, &kd.k, xkb_layout_name), kd, &by_key, false, &on_key_hover, &on_key_click);
                 keycaps.entry(kd.k.clone()).or_default().push(cap.clone());
                 kbd_grid.attach(&cap, col, row_idx as i32, span, 1);
                 col += span;
@@ -70,7 +72,7 @@ impl KeyboardOverview {
             let row_box = hbox(5);
             row_box.set_halign(Align::Center);
             for bd in mrow {
-                let cap = make_cap(&bd.l, bd, &by_key, true, &on_key_hover);
+                let cap = make_cap(&bd.l, bd, &by_key, true, &on_key_hover, &on_key_click);
                 keycaps.entry(bd.k.clone()).or_default().push(cap.clone());
                 row_box.append(&cap);
             }
@@ -111,19 +113,31 @@ fn unit_cols(w: Option<&str>) -> i32 {
     }
 }
 
-fn make_cap(label: &str, def: &KeyDef, by_key: &HashMap<String, Vec<String>>, is_mouse: bool, on_hover: &KeyHoverCallback) -> Label {
+fn make_cap(
+    label: &str,
+    def: &KeyDef,
+    by_key: &HashMap<String, Vec<String>>,
+    is_mouse: bool,
+    on_hover: &KeyHoverCallback,
+    on_click: &KeyClickCallback,
+) -> Label {
     let cap = Label::new(Some(label));
     cap.add_css_class("nkt-keycap");
     if is_mouse { cap.add_css_class("nkt-mouse-cap"); }
     if let Some(binds) = by_key.get(&def.k) {
         cap.add_css_class("nkt-keycap-bound");
-        cap.set_tooltip_text(Some(&binds.join("\n")));
+        cap.set_tooltip_text(Some(&format!("{}\n(Click to edit)", binds.join("\n"))));
     }
     let motion = EventControllerMotion::new();
     let (key_id, cb_e, cb_l) = (def.k.clone(), Rc::clone(on_hover), Rc::clone(on_hover));
     motion.connect_enter(move |_, _, _| cb_e(Some(&key_id)));
     motion.connect_leave(move |_| cb_l(None));
     cap.add_controller(motion);
+
+    let click = GestureClick::new();
+    let (ck, cc, cap_c) = (def.k.clone(), Rc::clone(on_click), cap.clone());
+    click.connect_released(move |_, _, _, _| cc(&ck, &cap_c));
+    cap.add_controller(click);
     cap
 }
 
@@ -135,6 +149,9 @@ pub fn normalize_key_token(raw: &str) -> String {
         "shift" | "shift_l" | "shift_r" => "shift".into(),
         "esc" | "escape" => "escape".into(),
         "enter" | "return" => "return".into(),
+        "iso_left_tab" => "tab".into(),
+        "prior" => "page_up".into(),
+        "next" => "page_down".into(),
         other => other.into(),
     }
 }

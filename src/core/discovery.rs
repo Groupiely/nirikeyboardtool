@@ -39,6 +39,20 @@ pub fn create_backup(config_dir: &Path) -> Result<(PathBuf, usize), CoreError> {
     Ok((backup_root, count))
 }
 
+/// Keeps a single baseline backup under `~/.config/nirikeyboardtool/niri-backup/baseline`.
+/// Returns `(backup_dir, verified_count, newly_created)`. Never re-copies once baseline exists.
+pub fn ensure_baseline_backup(config_dir: &Path) -> Result<(PathBuf, usize, bool), CoreError> {
+    let base = dirs::config_dir()
+        .map(|d| d.join("nirikeyboardtool").join(BACKUP_DIR_NAME))
+        .unwrap_or_else(|| config_dir.join(BACKUP_DIR_NAME));
+    let baseline = base.join("baseline");
+    if baseline.exists() {
+        return Ok((baseline, 0, false));
+    }
+    let count = create_backup_to(config_dir, &baseline)?;
+    Ok((baseline, count, true))
+}
+
 /// Copies `config_dir` into `backup_root` (rejecting recursive self-nesting) and byte-diffs every file.
 pub fn create_backup_to(config_dir: &Path, backup_root: &Path) -> Result<usize, CoreError> {
     let src_canon = fs::canonicalize(config_dir)?;

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Structurally slimmed `src/` to 2,575 production lines (+96 lines of embedded security unit tests) by merging single-function modules and extracting shared GTK4 helpers with 1:1 feature parity.
+- Renamed window title, welcome heading, and uninstall UI strings to **Niri Keybind Tool**.
+- Upgraded **TimewatchCapture** with clickable `[Mod] [Ctrl] [Alt] [Shift]` toggle chips, mouse button & scroll-wheel capture, bare-`Esc` cancel, and bare-typing-key warnings.
+- Redesigned `assets/style.css` to a flat, borderless tonal glass aesthetic (same plane when collapsed, subtle tonal wash when expanded) with tighter shortcut spacing.
+- Added collapsible category cards with persistent open/closed state, live keypress highlighting, clickable keyboard/mouse keycaps with quick **Rebind** popups, and a slim 5-item **Help** menu + modal **Settings** popup.
+- Fixed inline rebinding sync (`idle_add_local_once`) and duplicate-hotkey `niri validate` failures (`// [DUPLICATE OVERRIDDEN]`).
+- Added single baseline backup (`~/.config/nirikeyboardtool/niri-backup/baseline/`), tagged `+`/`-` diff preview (`changes.diff` with `// [nkt-change]`), and **`Apply to Niri Config`** writing ordered, commented `nkb/nirikbconfig.kdl` + separate per-device `nkb/<device>.kdl` while reversibly commenting out old `binds {}` blocks (`// [nkt-moved-to-nkb]`).
 
 ## [0.9.0] - 2026-12-22
 

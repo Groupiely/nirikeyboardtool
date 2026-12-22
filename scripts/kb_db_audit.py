@@ -77,14 +77,14 @@ def runtime_run_dir() -> Path:
     return Path.home() / ".cache" / "nirikeyboardtool" / "nirikeyboardtool-run"
 
 
-def run_100_torture_cases() -> None:
+def run_torture_cases(count: int = 100) -> None:
     assert BIN.exists(), f"Missing release binary at {BIN}"
     run_dir = runtime_run_dir()
     before_tmp = set(Path(tempfile.gettempdir()).glob("nirikeyboardtool-*"))
     before_run = set(run_dir.glob("stage-*")) if run_dir.exists() else set()
 
     passed = 0
-    for i in range(100):
+    for i in range(count):
         with tempfile.TemporaryDirectory(prefix=f"nkt-qc-{i}-") as tmp:
             cfg = Path(tmp)
             case = i % 10
@@ -190,12 +190,15 @@ def run_100_torture_cases() -> None:
     after_run = set(run_dir.glob("stage-*")) if run_dir.exists() else set()
     leaked = (after_tmp - before_tmp) | (after_run - before_run)
     assert not leaked, f"Leaked staging dirs: {leaked}"
-    print("[PASS] 100/100 torture-test simulations passed with 0 staging/tmp leaks!")
+    print(f"[PASS] {passed}/{count} torture-test simulations passed with 0 staging/tmp leaks!")
 
 
 def main() -> int:
+    count = 100
+    if len(sys.argv) == 3 and sys.argv[1] == "--count":
+        count = max(1, min(10_000, int(sys.argv[2])))
     audit_layouts_json()
-    run_100_torture_cases()
+    run_torture_cases(count)
     return 0
 
 

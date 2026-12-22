@@ -18,7 +18,7 @@ pub fn show_startup_backup_dialog(
     prefs: &Rc<RefCell<UserPrefs>>,
 ) {
     let dialog = AlertDialog::builder()
-        .heading("Welcome to nirikeyboardtool")
+        .heading("Welcome to Niri Keybind Tool")
         .body(
             "This tool lets you view defined Niri keybinds, browse unused default Niri actions, \
              edit or remove existing binds, and create binds for apps or scripts.\n\n\
@@ -126,7 +126,7 @@ pub fn show_keybind_guide_popup(
 
 pub fn show_uninstall_dialog(window: &ApplicationWindow, app: &Application, overlay: &ToastOverlay) {
     let dialog = AlertDialog::builder()
-        .heading("Uninstall nirikeyboardtool")
+        .heading("Uninstall Niri Keybind Tool")
         .body(
             "Removes only files installed by nirikeyboardtool (~/.local/bin, .desktop, manpage, \
              and ~/.config/nirikeyboardtool/). Other tools and PATH entries are untouched.\n\n\
