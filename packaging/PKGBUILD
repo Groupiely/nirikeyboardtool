@@ -7,36 +7,37 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/Groupiely/nirikeyboardtool"
 license=('MIT')
 depends=('gtk4' 'libadwaita' 'niri')
-makedepends=('cargo')
+makedepends=('cargo' 'git')
 optdepends=(
     'bat: enhanced config preview in terminal'
     'fd: fast optional file discovery'
     'wev: inspect raw XKB key names'
 )
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+source=("$pkgname::git+$url.git#tag=v$pkgver?signed")
 sha256sums=('SKIP')
+validpgpkeys=('1513A3E3C26F6F3E55F14A4AE39121B5BD276318')
 
 prepare() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname"
     export RUSTUP_TOOLCHAIN=stable
     cargo fetch --locked --target "$(rustc --print host-tuple 2>/dev/null || rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
     cargo build --frozen --release --all-features
 }
 
 check() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname"
     export RUSTUP_TOOLCHAIN=stable
     cargo test --frozen --test core_tests
 }
 
 package() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname"
     install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
     install -Dm644 "assets/layouts.json" "$pkgdir/usr/share/$pkgname/layouts.json"
     install -Dm644 "assets/style.css" "$pkgdir/usr/share/$pkgname/style.css"
